@@ -1,0 +1,5746 @@
+// lib/presentation/widgets/ui/exercise_form_preview.dart
+//
+// 2 fazlı form önizleme: hareketin Başlangıç (Faz 1) ve Tepe / Kasılma
+// (Faz 2) pozisyonları arasında ileri-geri oynayan hacimli sporcu silüeti.
+//
+// * `assets/exercises/<exercise.id>_1.png` ve `_2.png` varsa iki fotoğraf
+//   arasında geçiş yapılır; yoksa (veya yüklenemezse) silüet çizilir.
+// * Her hareket 10 biyomekanik kalıptan birine eşlenir (katalogdaki 80
+//   hareket id bazında, bilinmeyenler isim / kas dağılımıyla). Her varyant
+//   iki poz tanımlar (kalça konumu, gövde açısı, el / ayak bileği
+//   hedefleri); dirsek ve diz iki kemikli IK ile çözülür, böylece yere / bara
+//   temas eden uzuvlar interpolasyon boyunca yerinde kalır.
+// * Silüet `AnatomicalMuscleMap` görsel dilini izler: dolgulu kas blokları,
+//   kart renginde kas araları, hedef kaslar `AppColors.activation` ile
+//   (yüksek yük tam ton + ışıltı, ikincil yük soluk ton).
+
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
+import 'package:calisthenics_app/domain/enums/muscle_group.dart';
+import 'package:calisthenics_app/domain/models/exercise.dart';
+import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/ui/app_segmented_control.dart';
+import 'package:calisthenics_app/presentation/widgets/ui/app_surface.dart';
+import 'package:calisthenics_app/presentation/widgets/ui/hairline.dart';
+
+/// Hareketin iki fazını (Başlangıç ↔ Tepe) gösteren önizleme kartı.
+class ExerciseFormPreview extends StatefulWidget {
+  const ExerciseFormPreview({
+    super.key,
+    required this.exercise,
+    this.duration = const Duration(milliseconds: 1300),
+  });
+
+  final Exercise exercise;
+
+  /// Tek yön (Başlangıç → Tepe) süresi.
+  final Duration duration;
+
+  /// Kartın sağ üstündeki hareket tipi etiketi, ör. "Dikey Çekiş · Barfiks".
+  static String patternLabelFor(Exercise exercise) {
+    final spec = _specFor(_classify(exercise));
+    final name = _idLabels[exercise.id] ?? spec.label;
+    return '${spec.category.label} · $name';
+  }
+
+  /// Eşleme denetimi (testler için): hareketin kalıbı, varyantı, varsayılan
+  /// kamera açısı, izometrik sabit tutuş olup olmadığı ve katalog tablosundan
+  /// (id ile) mi yoksa yedek eşlemeden mi geldiği.
+  @visibleForTesting
+  static ({
+    String category,
+    String movement,
+    bool frontByDefault,
+    bool isometricHold,
+    bool mappedById,
+  })
+  describe(Exercise exercise) {
+    final v = _classify(exercise);
+    final spec = _specFor(v);
+    return (
+      category: spec.category.label,
+      movement: v.name,
+      frontByDefault: _defaultFront(exercise, v),
+      isometricHold: spec.isometric,
+      mappedById: _idVariants.containsKey(exercise.id),
+    );
+  }
+
+  /// Anatomi denetimi (testler için): t = 0, 0.5 ve 1 karelerinde yan ve
+  /// ön görünümde kemik boyu, eklem açı sınırı ve bükülme yönü ihlalleri.
+  @visibleForTesting
+  static List<String> anatomyViolations(Exercise exercise) =>
+      _anatomyViolations(exercise);
+
+  @override
+  State<ExerciseFormPreview> createState() => _ExerciseFormPreviewState();
+}
+
+/// İzometrik hareketlerde oynatma / faz seçici yerine gösterilen rozet.
+class _IsometricBadge extends StatelessWidget {
+  const _IsometricBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceRaised,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.timer_outlined, size: 16, color: AppColors.textMid),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                'İzometrik Tutuş · Sabit Form',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption.copyWith(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMid,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
+    with SingleTickerProviderStateMixin {
+  static Future<Set<String>>? _assetsFuture;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+  );
+  late final CurvedAnimation _eased = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeInOutSine,
+  );
+
+  bool _playing = true;
+  bool _autoplayResolved = false;
+  int _pinnedPhase = 0;
+  ({String start, String end})? _photos;
+
+  late _Variant _variant = _classify(widget.exercise);
+  late Map<_Part, double> _intensity = _partIntensities(widget.exercise);
+  late String _label = ExerciseFormPreview.patternLabelFor(widget.exercise);
+  late _Grip _grip = _gripFor(widget.exercise.id, _variant);
+  late bool _frontView = _defaultFront(widget.exercise, _variant);
+
+  @override
+  void initState() {
+    super.initState();
+    _resolvePhotos();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_autoplayResolved) return;
+    _autoplayResolved = true;
+    // "Hareketi azalt" erişilebilirlik ayarında otomatik oynatma yapılmaz.
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      _playing = false;
+    } else {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseFormPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.duration != widget.duration) {
+      _controller.duration = widget.duration;
+    }
+    if (oldWidget.exercise.id != widget.exercise.id ||
+        oldWidget.exercise.name != widget.exercise.name) {
+      _variant = _classify(widget.exercise);
+      _intensity = _partIntensities(widget.exercise);
+      _label = ExerciseFormPreview.patternLabelFor(widget.exercise);
+      _grip = _gripFor(widget.exercise.id, _variant);
+      _frontView = _defaultFront(widget.exercise, _variant);
+      _photos = null;
+      _resolvePhotos();
+    }
+  }
+
+  @override
+  void dispose() {
+    _eased.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Asset manifest'inde iki fotoğraf da varsa fotoğraf moduna geçer.
+  /// Manifest okunamazsa (ör. testler) sessizce çizime düşer.
+  Future<void> _resolvePhotos() async {
+    final id = widget.exercise.id;
+    if (id.isEmpty) return;
+    _assetsFuture ??= _loadAssetList();
+    final assets = await _assetsFuture!;
+    if (!mounted || widget.exercise.id != id) return;
+    final start = 'assets/exercises/${id}_1.png';
+    final end = 'assets/exercises/${id}_2.png';
+    if (assets.contains(start) && assets.contains(end)) {
+      setState(() => _photos = (start: start, end: end));
+    }
+  }
+
+  static Future<Set<String>> _loadAssetList() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      return manifest.listAssets().toSet();
+    } catch (_) {
+      return const <String>{};
+    }
+  }
+
+  void _togglePlay() {
+    setState(() => _playing = !_playing);
+    if (_playing) {
+      _controller.repeat(reverse: true);
+    } else {
+      _controller.stop();
+      _pinnedPhase = _controller.value < 0.5 ? 0 : 1;
+    }
+  }
+
+  void _pinPhase(int phase) {
+    setState(() {
+      _playing = false;
+      _pinnedPhase = phase;
+    });
+    _controller.stop();
+    _controller.animateTo(
+      phase == 0 ? 0 : 1,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = _specFor(_variant);
+    final photos = _photos;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Açık temada daha koyu anatomi tonu kart zemininden daha iyi ayrışır.
+    final muscle = isDark
+        ? Color.lerp(AppColors.anatomyMuscle, AppColors.textMuted, 0.18)!
+        : AppColors.anatomyBase;
+    final colors = _FigureColors(
+      muscle: muscle,
+      skin: Color.lerp(muscle, AppColors.textMuted, isDark ? 0.18 : 0.30)!,
+      gap: AppColors.surface,
+      prop: AppColors.hairlineStrong,
+      load: Color.lerp(AppColors.textMuted, AppColors.surface, 0.15)!,
+      floor: AppColors.hairlineStrong,
+      highlight: AppColors.activation,
+      labelStyle: AppText.caption.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: AppColors.activation,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+
+    return AppSurface(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('FORM ÖNİZLEME', style: AppText.sectionLabel, maxLines: 1),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Text(
+                  _label,
+                  style: AppText.caption.copyWith(color: AppColors.textMid),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Semantics(
+            label:
+                '${widget.exercise.name} form önizlemesi: $_label, '
+                'başlangıç ve bitiş pozisyonları',
+            image: true,
+            child: AspectRatio(
+              aspectRatio: 16 / 10,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (photos == null)
+                    _buildFigure(spec, colors)
+                  else
+                    _buildPhotos(photos, spec, colors),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    child: _GripIndicator(
+                      grip: _grip,
+                      mode: _handModeFor(_variant),
+                      stance: _isStanceMode(_variant),
+                      onBar: spec.props.any((p) => p.kind == _PropKind.bar),
+                    ),
+                  ),
+                  if (photos == null)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: SizedBox(
+                        width: 92,
+                        child: AppSegmentedControl<bool>(
+                          values: const [true, false],
+                          labelOf: (v) => v ? 'Ön' : 'Yan',
+                          selected: _frontView,
+                          onChanged: (v) => setState(() => _frontView = v),
+                          height: 28,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          const Hairline(),
+          const SizedBox(height: AppSpace.xs),
+          SizedBox(
+            height: 48,
+            child: spec.isometric
+                ? const _IsometricBadge()
+                : Row(
+                    children: [
+                      IconButton(
+                        onPressed: _togglePlay,
+                        tooltip: _playing ? 'Durdur' : 'Oynat',
+                        icon: Icon(
+                          _playing
+                              ? Icons.pause_circle_outline
+                              : Icons.play_circle_outline,
+                          size: 20,
+                        ),
+                        color: AppColors.textMid,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 40,
+                          minHeight: 40,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      const Spacer(),
+                      Flexible(
+                        flex: 6,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 232),
+                          child: AnimatedBuilder(
+                            animation: _controller,
+                            builder: (context, _) {
+                              final phase = _playing
+                                  ? (_controller.value < 0.5 ? 0 : 1)
+                                  : _pinnedPhase;
+                              return AppSegmentedControl<int>(
+                                values: const [0, 1],
+                                labelOf: (v) =>
+                                    v == 0 ? '1 · Başlangıç' : '2 · Bitiş',
+                                selected: phase,
+                                onChanged: _pinPhase,
+                                height: 34,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigure(_Spec spec, _FigureColors colors) {
+    return CustomPaint(
+      painter: _FormPainter(
+        animation: _eased,
+        spec: spec,
+        intensity: _intensity,
+        colors: colors,
+        front: _frontView,
+        grip: _grip,
+        topInset: 42,
+        handMode: _handModeFor(_variant),
+        variant: _variant,
+      ),
+      size: Size.infinite,
+    );
+  }
+
+  Widget _buildPhotos(
+    ({String start, String end}) photos,
+    _Spec spec,
+    _FigureColors colors,
+  ) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            photos.start,
+            fit: BoxFit.contain,
+            errorBuilder: (context, error, stack) => _buildFigure(spec, colors),
+          ),
+          FadeTransition(
+            opacity: spec.isometric ? kAlwaysCompleteAnimation : _eased,
+            child: Image.asset(
+              photos.end,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stack) => const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Biyomekanik kalıplar ve varyantlar
+// ---------------------------------------------------------------------------
+
+enum _Category {
+  verticalPull('Dikey Çekiş'),
+  horizontalPull('Yatay Çekiş'),
+  verticalPush('Dikey İtiş'),
+  horizontalPush('Yatay İtiş'),
+  dips('Dips'),
+  squat('Çömelme'),
+  hinge('Kalça Menteşesi'),
+  armIsolation('Kol İzolasyon'),
+  dynamicCore('Dinamik Karın'),
+  isometric('İzometrik');
+
+  const _Category(this.label);
+  final String label;
+}
+
+enum _Variant {
+  // Dikey çekiş
+  pullUp,
+  muscleUp,
+  latPulldown,
+  uprightRow,
+  shrug,
+  // Yatay çekiş
+  bentRow,
+  dbRow,
+  seatedRow,
+  facePull,
+  rearFly,
+  australianRow,
+  // Dikey itiş
+  overheadPress,
+  dbShoulderPress,
+  lateralRaise,
+  pikePushUp,
+  handstandPushUp,
+  // Yatay itiş
+  pushUp,
+  inclinePushUp,
+  kneePushUp,
+  declinePushUp,
+  pseudoPlanchePushUp,
+  benchPress,
+  inclineBenchPress,
+  machineChestPress,
+  flyHighToLow,
+  flyMid,
+  flyLowToHigh,
+  // Dips
+  dip,
+  // Çömelme
+  squat,
+  backSquat,
+  frontSquat,
+  boxJump,
+  lunge,
+  bulgarianSplitSquat,
+  pistolSquat,
+  legPress,
+  legExtension,
+  calfRaise,
+  seatedCalfRaise,
+  // Kalça menteşesi
+  deadlift,
+  romanianDeadlift,
+  backExtension,
+  hipThrust,
+  gluteBridge,
+  legCurl,
+  nordicCurl,
+  // Kol izolasyon
+  curl,
+  dumbbellCurl,
+  pushdown,
+  skullCrusher,
+  overheadExtension,
+  // Dinamik karın
+  crunch,
+  cableCrunch,
+  hangingLegRaise,
+  abWheel,
+  pallofPress,
+  // İzometrik
+  plank,
+  sidePlank,
+  hollowHold,
+  archHold,
+  lSit,
+  supportHold,
+  tuckPlanche,
+  tuckFrontLever,
+  frontLeverRaise,
+  deadHang,
+  pullUpHold,
+  wallSit,
+}
+
+/// Katalogdaki 80 hareketin birebir eşlemesi.
+const Map<String, _Variant> _idVariants = {
+  // Kalistenik
+  'incline_push_up': _Variant.inclinePushUp,
+  'knee_push_up': _Variant.kneePushUp,
+  'standard_push_up': _Variant.pushUp,
+  'wide_push_up': _Variant.pushUp,
+  'diamond_push_up': _Variant.pushUp,
+  'decline_push_up': _Variant.declinePushUp,
+  'pike_push_up': _Variant.pikePushUp,
+  'dips_parallel_bar': _Variant.dip,
+  'pseudo_planche_push_up': _Variant.pseudoPlanchePushUp,
+  'handstand_push_up': _Variant.handstandPushUp,
+  '90_degree_push_up': _Variant.pseudoPlanchePushUp,
+  'australian_row': _Variant.australianRow,
+  'chin_up_hold_top': _Variant.pullUpHold,
+  'pull_up_hold_top': _Variant.pullUpHold,
+  'standard_pull_up': _Variant.pullUp,
+  'chin_up': _Variant.pullUp,
+  'wide_grip_pull_up': _Variant.pullUp,
+  'archer_pull_up': _Variant.pullUp,
+  'tuck_front_lever': _Variant.tuckFrontLever,
+  'front_lever_raise': _Variant.frontLeverRaise,
+  'muscle_up': _Variant.muscleUp,
+  'one_arm_pull_up': _Variant.pullUp,
+  'wall_sit': _Variant.wallSit,
+  'glute_bridge': _Variant.gluteBridge,
+  'calf_raise': _Variant.calfRaise,
+  'standard_squat': _Variant.squat,
+  'lunge': _Variant.lunge,
+  'bulgarian_split_squat': _Variant.bulgarianSplitSquat,
+  'box_jump': _Variant.boxJump,
+  'nordic_curl': _Variant.nordicCurl,
+  'shrimp_squat': _Variant.lunge,
+  'pistol_squat': _Variant.pistolSquat,
+  'plank': _Variant.plank,
+  'side_plank': _Variant.sidePlank,
+  'hollow_body_hold': _Variant.hollowHold,
+  'support_hold_parallel_bar': _Variant.supportHold,
+  'l_sit_hold': _Variant.lSit,
+  'tuck_planche': _Variant.tuckPlanche,
+  'towel_dead_hang': _Variant.deadHang,
+  'arch_body_hold': _Variant.archHold,
+  // Vücut geliştirme
+  'barbell_bench_press': _Variant.benchPress,
+  'incline_dumbbell_press': _Variant.inclineBenchPress,
+  'decline_bench_press': _Variant.benchPress,
+  'high_to_low_cable_fly': _Variant.flyHighToLow,
+  'low_to_high_cable_fly': _Variant.flyLowToHigh,
+  'machine_chest_press': _Variant.machineChestPress,
+  'overhead_press': _Variant.overheadPress,
+  'seated_dumbbell_shoulder_press': _Variant.dbShoulderPress,
+  'lateral_raise': _Variant.lateralRaise,
+  'rear_delt_fly': _Variant.rearFly,
+  'face_pull': _Variant.facePull,
+  'upright_row': _Variant.uprightRow,
+  'deadlift': _Variant.deadlift,
+  'barbell_row': _Variant.bentRow,
+  'lat_pulldown': _Variant.latPulldown,
+  'seated_cable_row': _Variant.seatedRow,
+  'single_arm_dumbbell_row': _Variant.dbRow,
+  'barbell_shrug': _Variant.shrug,
+  'back_extension': _Variant.backExtension,
+  'barbell_curl': _Variant.curl,
+  'hammer_curl': _Variant.dumbbellCurl,
+  'incline_dumbbell_curl': _Variant.dumbbellCurl,
+  'triceps_pushdown': _Variant.pushdown,
+  'skull_crusher': _Variant.skullCrusher,
+  'overhead_triceps_extension': _Variant.overheadExtension,
+  'wrist_curl': _Variant.dumbbellCurl,
+  'back_squat': _Variant.backSquat,
+  'front_squat': _Variant.frontSquat,
+  'leg_press': _Variant.legPress,
+  'romanian_deadlift': _Variant.romanianDeadlift,
+  'hip_thrust': _Variant.hipThrust,
+  'lying_leg_curl': _Variant.legCurl,
+  'leg_extension': _Variant.legExtension,
+  'standing_calf_raise': _Variant.calfRaise,
+  'seated_calf_raise': _Variant.seatedCalfRaise,
+  'walking_lunge': _Variant.lunge,
+  'cable_crunch': _Variant.cableCrunch,
+  'hanging_leg_raise': _Variant.hangingLegRaise,
+  'ab_wheel_rollout': _Variant.abWheel,
+  'pallof_press': _Variant.pallofPress,
+};
+
+/// Etiketin ikinci yarısı için hareket bazlı kısa adlar.
+const Map<String, String> _idLabels = {
+  'incline_push_up': 'Eğimli Şınav',
+  'knee_push_up': 'Diz Şınavı',
+  'standard_push_up': 'Şınav',
+  'wide_push_up': 'Geniş Şınav',
+  'diamond_push_up': 'Elmas Şınav',
+  'decline_push_up': 'Decline Şınav',
+  'pike_push_up': 'Pike Şınav',
+  'dips_parallel_bar': 'Paralel Bar',
+  'pseudo_planche_push_up': 'Pseudo Planche',
+  'handstand_push_up': 'Amuda Kalkış Şınavı',
+  '90_degree_push_up': '90° Şınav',
+  'australian_row': 'Australian Row',
+  'chin_up_hold_top': 'Chin-up Tutuş',
+  'pull_up_hold_top': 'Barfiks Tutuş',
+  'standard_pull_up': 'Barfiks',
+  'chin_up': 'Chin-up',
+  'wide_grip_pull_up': 'Geniş Barfiks',
+  'archer_pull_up': 'Archer Barfiks',
+  'tuck_front_lever': 'Tuck Front Lever',
+  'front_lever_raise': 'Front Lever Raise',
+  'muscle_up': 'Muscle-up',
+  'one_arm_pull_up': 'Tek Kol Barfiks',
+  'wall_sit': 'Duvar Oturuşu',
+  'glute_bridge': 'Köprü',
+  'calf_raise': 'Kalf',
+  'standard_squat': 'Squat',
+  'lunge': 'Hamle',
+  'bulgarian_split_squat': 'Bulgarian Split Squat',
+  'box_jump': 'Kutu Sıçrama',
+  'nordic_curl': 'Nordic Curl',
+  'shrimp_squat': 'Shrimp Squat',
+  'pistol_squat': 'Pistol Squat',
+  'plank': 'Plank',
+  'side_plank': 'Yan Plank',
+  'hollow_body_hold': 'Hollow',
+  'support_hold_parallel_bar': 'Destek Tutuşu',
+  'l_sit_hold': 'L-Sit',
+  'tuck_planche': 'Tuck Planche',
+  'towel_dead_hang': 'Asılı Kalma',
+  'arch_body_hold': 'Arch',
+  'barbell_bench_press': 'Bench Press',
+  'incline_dumbbell_press': 'Incline Press',
+  'decline_bench_press': 'Decline Press',
+  'high_to_low_cable_fly': 'Cable Fly',
+  'low_to_high_cable_fly': 'Cable Fly',
+  'machine_chest_press': 'Chest Press',
+  'overhead_press': 'Omuz Pres',
+  'seated_dumbbell_shoulder_press': 'Dambıl Omuz Pres',
+  'lateral_raise': 'Lateral Raise',
+  'rear_delt_fly': 'Rear Delt Fly',
+  'face_pull': 'Face Pull',
+  'upright_row': 'Upright Row',
+  'deadlift': 'Deadlift',
+  'barbell_row': 'Barbell Row',
+  'lat_pulldown': 'Lat Pulldown',
+  'seated_cable_row': 'Cable Row',
+  'single_arm_dumbbell_row': 'Tek Kol Row',
+  'barbell_shrug': 'Shrug',
+  'back_extension': 'Back Extension',
+  'barbell_curl': 'Biceps Curl',
+  'hammer_curl': 'Hammer Curl',
+  'incline_dumbbell_curl': 'Incline Curl',
+  'triceps_pushdown': 'Pushdown',
+  'skull_crusher': 'Skull Crusher',
+  'overhead_triceps_extension': 'Triceps Extension',
+  'wrist_curl': 'Bilek Curl',
+  'back_squat': 'Back Squat',
+  'front_squat': 'Front Squat',
+  'leg_press': 'Leg Press',
+  'romanian_deadlift': 'RDL',
+  'hip_thrust': 'Hip Thrust',
+  'lying_leg_curl': 'Leg Curl',
+  'leg_extension': 'Leg Extension',
+  'standing_calf_raise': 'Kalf',
+  'seated_calf_raise': 'Oturarak Kalf',
+  'walking_lunge': 'Yürüyen Hamle',
+  'cable_crunch': 'Cable Crunch',
+  'hanging_leg_raise': 'Bacak Kaldırma',
+  'ab_wheel_rollout': 'Ab Wheel',
+  'pallof_press': 'Pallof Press',
+};
+
+_Variant _classify(Exercise exercise) {
+  final byId = _idVariants[exercise.id];
+  if (byId != null) return byId;
+  return _classifyByName(exercise) ?? _fallbackVariant(exercise);
+}
+
+String _normalize(String s) => s
+    .toLowerCase()
+    .replaceAll('ı', 'i')
+    .replaceAll('i̇', 'i')
+    .replaceAll('ş', 's')
+    .replaceAll('ğ', 'g')
+    .replaceAll('ü', 'u')
+    .replaceAll('ö', 'o')
+    .replaceAll('ç', 'c')
+    .replaceAll(RegExp(r'[_\-]+'), ' ');
+
+/// Katalog dışı hareketler (ör. Firestore'a sonradan eklenen kayıtlar) için
+/// isim tabanlı eşleme (İngilizce + Türkçe anahtar kelimeler).
+_Variant? _classifyByName(Exercise exercise) {
+  final key = ' ${_normalize('${exercise.id} ${exercise.name}')} ';
+  bool any(List<String> l) => l.any(key.contains);
+
+  // İzometrik tutuşlar
+  if (any(['hold', 'tutus'])) {
+    if (any(['chin', 'pull up', 'barfiks'])) return _Variant.pullUpHold;
+    if (any(['hollow'])) return _Variant.hollowHold;
+    if (any(['arch'])) return _Variant.archHold;
+    if (any(['l sit'])) return _Variant.lSit;
+    if (any(['support', 'destek'])) return _Variant.supportHold;
+  }
+  if (any(['superman'])) return _Variant.archHold;
+  if (any(['dead hang', 'asili'])) return _Variant.deadHang;
+  if (any(['side plank', 'yan plank'])) return _Variant.sidePlank;
+  if (any(['plank'])) return _Variant.plank;
+  if (any(['front lever'])) {
+    return any(['raise']) ? _Variant.frontLeverRaise : _Variant.tuckFrontLever;
+  }
+  if (any(['planche'])) {
+    return any(['push', 'sinav'])
+        ? _Variant.pseudoPlanchePushUp
+        : _Variant.tuckPlanche;
+  }
+  if (any(['l sit'])) return _Variant.lSit;
+  if (any(['wall sit', 'duvar'])) return _Variant.wallSit;
+  // Karın
+  if (any(['leg raise', 'bacak kaldir', 'knee raise'])) {
+    return _Variant.hangingLegRaise;
+  }
+  if (any(['ab wheel', 'rollout'])) return _Variant.abWheel;
+  if (any(['pallof'])) return _Variant.pallofPress;
+  if (any(['twist', 'bicycle', 'dragon flag'])) return _Variant.crunch;
+  if (any(['cable crunch'])) return _Variant.cableCrunch;
+  if (any(['crunch', 'sit up', 'mekik'])) return _Variant.crunch;
+  // Bacak
+  if (any(['calf', 'kalf', 'baldir'])) {
+    return any(['seated', 'oturarak'])
+        ? _Variant.seatedCalfRaise
+        : _Variant.calfRaise;
+  }
+  if (any(['nordic'])) return _Variant.nordicCurl;
+  if (any(['leg curl', 'hamstring curl'])) return _Variant.legCurl;
+  if (any(['leg extension'])) return _Variant.legExtension;
+  if (any(['leg press'])) return _Variant.legPress;
+  if (any(['bulgarian', 'split squat'])) return _Variant.bulgarianSplitSquat;
+  if (any(['pistol'])) return _Variant.pistolSquat;
+  if (any(['lunge', 'hamle'])) return _Variant.lunge;
+  if (any(['box jump', 'kutu'])) return _Variant.boxJump;
+  if (any(['front squat'])) return _Variant.frontSquat;
+  if (any(['back squat', 'barbell squat'])) return _Variant.backSquat;
+  if (any(['squat', 'comel'])) return _Variant.squat;
+  // Kalça
+  if (any(['hip thrust'])) return _Variant.hipThrust;
+  if (any(['bridge', 'kopru'])) return _Variant.gluteBridge;
+  if (any(['romanian', 'rdl', 'good morning', 'stiff'])) {
+    return _Variant.romanianDeadlift;
+  }
+  if (any(['deadlift'])) return _Variant.deadlift;
+  if (any(['back extension', 'hyperextension'])) return _Variant.backExtension;
+  // Kol
+  if (any(['pushdown', 'push down'])) return _Variant.pushdown;
+  if (any(['skull'])) return _Variant.skullCrusher;
+  if (any(['triceps extension', 'overhead extension', 'kickback'])) {
+    return _Variant.overheadExtension;
+  }
+  if (any(['hammer', 'dumbbell curl', 'wrist curl', 'preacher'])) {
+    return _Variant.dumbbellCurl;
+  }
+  if (any(['curl'])) return _Variant.curl;
+  // Çekiş
+  if (any(['muscle up'])) return _Variant.muscleUp;
+  if (any(['pulldown', 'pull down'])) return _Variant.latPulldown;
+  if (any(['pull up', 'pullup', 'chin up', 'chinup', 'barfiks'])) {
+    return _Variant.pullUp;
+  }
+  if (any(['upright'])) return _Variant.uprightRow;
+  if (any(['shrug'])) return _Variant.shrug;
+  if (any(['face pull'])) return _Variant.facePull;
+  if (any(['rear delt', 'reverse fly'])) return _Variant.rearFly;
+  if (any(['australian', 'inverted row'])) return _Variant.australianRow;
+  if (any(['cable row', 'seated row'])) return _Variant.seatedRow;
+  if (any(['dumbbell row', 'single arm row'])) return _Variant.dbRow;
+  if (any([' row', 'kurek'])) return _Variant.bentRow;
+  // İtiş
+  if (any(['dip'])) return _Variant.dip;
+  if (any(['handstand', 'amuda'])) return _Variant.handstandPushUp;
+  if (any(['pike'])) return _Variant.pikePushUp;
+  if (any(['knee push', 'diz sinav'])) return _Variant.kneePushUp;
+  if (any(['incline push', 'egimli sinav'])) return _Variant.inclinePushUp;
+  if (any(['decline push'])) return _Variant.declinePushUp;
+  if (any(['push up', 'pushup', 'sinav'])) return _Variant.pushUp;
+  if (any(['lateral raise', 'front raise'])) return _Variant.lateralRaise;
+  if (any([' fly', 'crossover', 'pec deck'])) {
+    if (any(['low to high', 'low'])) return _Variant.flyLowToHigh;
+    if (any(['high to low', 'high'])) return _Variant.flyHighToLow;
+    return _Variant.flyMid;
+  }
+  if (any(['incline press', 'incline bench', 'incline dumbbell'])) {
+    return _Variant.inclineBenchPress;
+  }
+  if (any(['chest press'])) return _Variant.machineChestPress;
+  if (any(['bench'])) return _Variant.benchPress;
+  if (any(['shoulder press', 'overhead press', 'military', 'omuz pres'])) {
+    return any(['dumbbell'])
+        ? _Variant.dbShoulderPress
+        : _Variant.overheadPress;
+  }
+  return null;
+}
+
+/// İsimden çıkarılamazsa baskın kas kompartımanına göre varyant.
+_Variant _fallbackVariant(Exercise exercise) {
+  final weights = exercise.compartmentWeights;
+  if (weights.isNotEmpty) {
+    final top = weights.entries.reduce((a, b) => b.value > a.value ? b : a);
+    switch (top.key) {
+      case MuscleCompartment.upperChest:
+      case MuscleCompartment.midChest:
+      case MuscleCompartment.lowerChest:
+        return _Variant.pushUp;
+      case MuscleCompartment.anteriorDeltoid:
+        return _Variant.overheadPress;
+      case MuscleCompartment.lateralDeltoid:
+        return _Variant.lateralRaise;
+      case MuscleCompartment.posteriorDeltoid:
+        return _Variant.rearFly;
+      case MuscleCompartment.lats:
+        return _Variant.pullUp;
+      case MuscleCompartment.upperBackTraps:
+        return _Variant.bentRow;
+      case MuscleCompartment.lowerBack:
+        return _Variant.backExtension;
+      case MuscleCompartment.hamstrings:
+        return _Variant.romanianDeadlift;
+      case MuscleCompartment.glutes:
+        return _Variant.gluteBridge;
+      case MuscleCompartment.biceps:
+      case MuscleCompartment.forearms:
+        return _Variant.curl;
+      case MuscleCompartment.triceps:
+        return _Variant.pushdown;
+      case MuscleCompartment.quads:
+        return _Variant.squat;
+      case MuscleCompartment.calves:
+        return _Variant.calfRaise;
+      case MuscleCompartment.core:
+        return _Variant.crunch;
+    }
+  }
+  final groups = exercise.targetMuscleGroups;
+  if (groups.isEmpty) return _Variant.plank;
+  switch (groups.first) {
+    case MuscleGroup.chest:
+      return _Variant.pushUp;
+    case MuscleGroup.back:
+      return _Variant.pullUp;
+    case MuscleGroup.shoulders:
+      return _Variant.overheadPress;
+    case MuscleGroup.biceps:
+      return _Variant.curl;
+    case MuscleGroup.triceps:
+      return _Variant.pushdown;
+    case MuscleGroup.core:
+      return _Variant.crunch;
+    case MuscleGroup.quads:
+    case MuscleGroup.legs:
+      return _Variant.squat;
+    case MuscleGroup.hamstrings:
+      return _Variant.romanianDeadlift;
+    case MuscleGroup.glutes:
+      return _Variant.gluteBridge;
+    case MuscleGroup.calves:
+      return _Variant.calfRaise;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Kas bölgeleri (silüet parçaları) ve yoğunlukları
+// ---------------------------------------------------------------------------
+
+enum _Part {
+  /// Yan karın (oblik); yalnızca yan plank gibi lateral hareketlerde
+  /// zemine bakan gövde kenarında çizilir.
+  oblique,
+  pec,
+  delt,
+  traps,
+  lats,
+  lowerBack,
+  abs,
+  upperArm,
+  forearm,
+  glute,
+  thigh,
+  calf,
+}
+
+_Part _partOf(MuscleCompartment c) {
+  switch (c) {
+    case MuscleCompartment.upperChest:
+    case MuscleCompartment.midChest:
+    case MuscleCompartment.lowerChest:
+      return _Part.pec;
+    case MuscleCompartment.anteriorDeltoid:
+    case MuscleCompartment.lateralDeltoid:
+    case MuscleCompartment.posteriorDeltoid:
+      return _Part.delt;
+    case MuscleCompartment.lats:
+      return _Part.lats;
+    case MuscleCompartment.upperBackTraps:
+      return _Part.traps;
+    case MuscleCompartment.lowerBack:
+      return _Part.lowerBack;
+    case MuscleCompartment.biceps:
+    case MuscleCompartment.triceps:
+      return _Part.upperArm;
+    case MuscleCompartment.forearms:
+      return _Part.forearm;
+    case MuscleCompartment.quads:
+    case MuscleCompartment.hamstrings:
+      return _Part.thigh;
+    case MuscleCompartment.glutes:
+      return _Part.glute;
+    case MuscleCompartment.calves:
+      return _Part.calf;
+    case MuscleCompartment.core:
+      return _Part.abs;
+  }
+}
+
+List<_Part> _partsOfGroup(MuscleGroup g) {
+  switch (g) {
+    case MuscleGroup.chest:
+      return const [_Part.pec];
+    case MuscleGroup.back:
+      return const [_Part.lats, _Part.traps];
+    case MuscleGroup.shoulders:
+      return const [_Part.delt];
+    case MuscleGroup.biceps:
+    case MuscleGroup.triceps:
+      return const [_Part.upperArm];
+    case MuscleGroup.core:
+      return const [_Part.abs];
+    case MuscleGroup.quads:
+    case MuscleGroup.hamstrings:
+      return const [_Part.thigh];
+    case MuscleGroup.legs:
+      return const [_Part.thigh, _Part.calf];
+    case MuscleGroup.glutes:
+      return const [_Part.glute];
+    case MuscleGroup.calves:
+      return const [_Part.calf];
+  }
+}
+
+/// Parça yoğunlukları (0–1, en baskın parça 1).
+Map<_Part, double> _partIntensities(Exercise exercise) {
+  final base = _baseIntensities(exercise);
+  // Varyasyon vurgusu: chin-up pazıyı, barfiks / pulldown kanatları öne
+  // çıkarır.
+  final key = _normalize('${exercise.id} ${exercise.name}');
+  if (key.contains('side plank') || key.contains('yan plank')) {
+    // Yan plank: alt taraftaki oblikler baskın, rectus ikincil.
+    return {
+      ...base,
+      _Part.oblique: 1.0,
+      _Part.abs: math.min(base[_Part.abs] ?? 0, 0.4),
+      _Part.pec: 0,
+    };
+  }
+  if (key.contains('chin')) {
+    return {...base, _Part.upperArm: 1.0};
+  }
+  if (key.contains('pull up') ||
+      key.contains('pulldown') ||
+      key.contains('wide grip')) {
+    return {...base, _Part.lats: 1.0};
+  }
+  return base;
+}
+
+Map<_Part, double> _baseIntensities(Exercise exercise) {
+  final totals = <_Part, double>{};
+  if (exercise.compartmentWeights.isNotEmpty) {
+    exercise.compartmentWeights.forEach((c, w) {
+      if (w > 0) totals.update(_partOf(c), (v) => v + w, ifAbsent: () => w);
+    });
+  } else {
+    for (final g in exercise.targetMuscleGroups) {
+      final r = (exercise.muscleRatings[g] ?? 1).toDouble();
+      for (final p in _partsOfGroup(g)) {
+        totals.update(p, (v) => math.max(v, r), ifAbsent: () => r);
+      }
+    }
+  }
+  if (totals.isEmpty) return const {};
+  final top = totals.values.reduce(math.max);
+  if (top <= 0) return const {};
+  return {
+    for (final e in totals.entries)
+      e.key: (e.value / top).clamp(0.0, 1.0).toDouble(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Poz modeli ve kinematik
+// ---------------------------------------------------------------------------
+
+/// Uzuv uzunlukları (figür birimi; ayakta boy ≈ 0.9).
+abstract final class _L {
+  static const torso = 0.30;
+  static const neck = 0.05;
+  static const head = 0.058;
+  static const upperArm = 0.16;
+  static const forearm = 0.15;
+  static const thigh = 0.23;
+  static const shin = 0.22;
+  static const foot = 0.075;
+}
+
+/// Bir faz pozu. Açılar derece; 0 = sağ, 90 = aşağı (ekran koordinatı).
+class _Pose {
+  const _Pose({
+    required this.hip,
+    required this.torso,
+    this.head,
+    required this.hand,
+    this.handRel = false,
+    this.elbow = const Offset(0, 1),
+    this.hand2,
+    this.elbow2,
+    required this.ankle,
+    this.knee = const Offset(1, 0),
+    this.foot = 0,
+    this.ankle2,
+    this.knee2,
+    this.foot2,
+    this.lift = 0,
+  });
+
+  final Offset hip;
+  final double torso;
+
+  /// Baş yönü; null ise gövdeyle aynı.
+  final double? head;
+
+  /// Yakın el bileği hedefi (dünya ya da [handRel] ise omza göre).
+  final Offset hand;
+  final bool handRel;
+
+  /// Dirseğin bükülme yönü ipucu.
+  final Offset elbow;
+
+  /// Uzak kol hedefi (aynı koordinat sisteminde); null ise yakın kolla aynı.
+  final Offset? hand2;
+  final Offset? elbow2;
+
+  final Offset ankle;
+  final Offset knee;
+  final double foot;
+
+  /// Uzak bacak; null ise yakın bacakla aynı.
+  final Offset? ankle2;
+  final Offset? knee2;
+  final double? foot2;
+
+  /// Omuz elevasyonu (shrug / skapular aktivasyon).
+  final double lift;
+
+  static _Pose lerp(_Pose a, _Pose b, double t) {
+    Offset l(Offset x, Offset y) => Offset.lerp(x, y, t)!;
+    Offset? ln(Offset? x, Offset? y) =>
+        x == null || y == null ? (x ?? y) : Offset.lerp(x, y, t);
+    return _Pose(
+      hip: l(a.hip, b.hip),
+      torso: _lerpAngle(a.torso, b.torso, t),
+      head: _lerpAngle(a.head ?? a.torso, b.head ?? b.torso, t),
+      hand: l(a.hand, b.hand),
+      handRel: a.handRel,
+      elbow: l(a.elbow, b.elbow),
+      hand2: ln(a.hand2, b.hand2),
+      elbow2: ln(a.elbow2, b.elbow2),
+      ankle: l(a.ankle, b.ankle),
+      knee: l(a.knee, b.knee),
+      foot: _lerpAngle(a.foot, b.foot, t),
+      ankle2: ln(a.ankle2, b.ankle2),
+      knee2: ln(a.knee2, b.knee2),
+      foot2: a.foot2 == null || b.foot2 == null
+          ? (a.foot2 ?? b.foot2)
+          : _lerpAngle(a.foot2!, b.foot2!, t),
+      lift: a.lift + (b.lift - a.lift) * t,
+    );
+  }
+}
+
+double _lerpAngle(double a, double b, double t) {
+  var d = (b - a) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return a + d * t;
+}
+
+Offset _polar(double deg, double len) {
+  final r = deg * math.pi / 180;
+  return Offset(math.cos(r) * len, math.sin(r) * len);
+}
+
+double _dot(Offset a, Offset b) => a.dx * b.dx + a.dy * b.dy;
+
+Offset _unit(Offset v) =>
+    v.distance < 1e-9 ? const Offset(1, 0) : v / v.distance;
+
+/// Saat yönünde dik vektör (ekran koordinatı): yukarı → sağ.
+Offset _perp(Offset u) => Offset(-u.dy, u.dx);
+
+/// 2B vektörel çarpım (z bileşeni); ekran koordinatında (y aşağı) pozitif
+/// değer saat yönünde dönüş demektir.
+double _cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+
+/// Eklemin iç açısı en az [deg] olacak şekilde kök–uç minimum mesafesi.
+double _minReach(double a, double b, double deg) =>
+    math.sqrt(a * a + b * b - 2 * a * b * math.cos(deg * math.pi / 180));
+
+/// Anatomik eklem kısıtları.
+abstract final class _Joint {
+  /// Dirsek iç açısı alt sınırı (üst kolun içine katlanmaz).
+  static const elbowMin = 35.0;
+
+  /// Diz iç açısı alt sınırı.
+  static const kneeMin = 25.0;
+}
+
+/// İki kemikli analitik IK. Kemik boyları [a] ve [b] her karede tam
+/// korunur; hedef, eklemin iç açısı [minInner] ile 180° arasında kalacak
+/// biçimde kısıtlanır (aşırı gerilme / katlanma yok).
+///
+/// Orta eklem (dirsek / diz) iki olası çözümden **anatomik bükülme yönüne**
+/// göre seçilir: `cross(kök→eklem, eklem→uç) × flexSign ≥ 0`. Böylece
+/// ara karelerde eklem ters yöne kırılamaz. [hint] yalnızca kök ile hedef
+/// çakıştığında yön vermek için kullanılır. Dönüş: (orta eklem, uç nokta).
+(Offset, Offset) _ik(
+  Offset root,
+  Offset target,
+  double a,
+  double b,
+  Offset hint, {
+  required double flexSign,
+  double minInner = 0,
+}) {
+  var d = target - root;
+  if (d.distance < 1e-6) d = hint;
+  final dir = d / d.distance;
+  final lo = math.max((a - b).abs() + 1e-4, _minReach(a, b, minInner));
+  final dist = d.distance.clamp(lo, a + b - 1e-4);
+  final cosA = ((a * a + dist * dist - b * b) / (2 * a * dist)).clamp(
+    -1.0,
+    1.0,
+  );
+  final alpha = math.acos(cosA);
+  final base = math.atan2(dir.dy, dir.dx);
+  final end = root + dir * dist;
+  final j1 = root + Offset(math.cos(base + alpha), math.sin(base + alpha)) * a;
+  final j2 = root + Offset(math.cos(base - alpha), math.sin(base - alpha)) * a;
+  final s1 = _cross(j1 - root, end - j1) * flexSign;
+  final s2 = _cross(j2 - root, end - j2) * flexSign;
+  final joint = s1 >= s2 ? j1 : j2;
+  return (joint, end);
+}
+
+class _Arm {
+  const _Arm(this.shoulder, this.elbow, this.wrist);
+  final Offset shoulder;
+  final Offset elbow;
+  final Offset wrist;
+}
+
+class _Leg {
+  const _Leg(this.hip, this.knee, this.ankle, this.toe);
+  final Offset hip;
+  final Offset knee;
+  final Offset ankle;
+  final Offset toe;
+}
+
+/// Uzak uzuvların derinlik kayması (yan görünümde hafif arkada).
+const Offset _depth = Offset(-0.014, -0.008);
+
+class _Skeleton {
+  _Skeleton._({
+    required this.hip,
+    required this.shoulder,
+    required this.torsoDir,
+    required this.headDir,
+    required this.headCenter,
+    required this.arm,
+    required this.farArm,
+    required this.leg,
+    required this.farLeg,
+    required this.farArmFree,
+    required this.farLegFree,
+  });
+
+  /// [facing]: sporcunun gövde yönü (+1 / -1; bkz. [_Spec.facing]). Dirsek
+  /// fleksiyonu `-facing`, diz fleksiyonu `+facing` yönündedir.
+  factory _Skeleton.from(_Pose p, [double facing = 1]) {
+    final torsoDir = _polar(p.torso, 1);
+    final shoulder = p.hip + torsoDir * (_L.torso + p.lift);
+    final headDir = _polar(p.head ?? p.torso, 1);
+    final headCenter = shoulder + headDir * (_L.neck + _L.head);
+
+    _Arm arm(Offset root, Offset target, Offset hint) {
+      final t = p.handRel ? shoulder + target : target;
+      final (elbow, wrist) = _ik(
+        root,
+        t,
+        _L.upperArm,
+        _L.forearm,
+        hint,
+        flexSign: -facing,
+        minInner: _Joint.elbowMin,
+      );
+      return _Arm(root, elbow, wrist);
+    }
+
+    _Leg leg(Offset root, Offset target, Offset hint, double foot) {
+      final (knee, ankle) = _ik(
+        root,
+        target,
+        _L.thigh,
+        _L.shin,
+        hint,
+        flexSign: facing,
+        minInner: _Joint.kneeMin,
+      );
+      return _Leg(root, knee, ankle, ankle + _polar(foot, _L.foot));
+    }
+
+    final near = arm(shoulder, p.hand, p.elbow);
+    final farShoulder = shoulder + _depth;
+    final far = p.hand2 == null
+        ? _Arm(farShoulder, near.elbow + _depth, near.wrist + _depth)
+        : arm(farShoulder, p.hand2!, p.elbow2 ?? p.elbow);
+    final nearLeg = leg(p.hip, p.ankle, p.knee, p.foot);
+    final farHip = p.hip + _depth;
+    final farLeg = p.ankle2 == null
+        ? _Leg(
+            farHip,
+            nearLeg.knee + _depth,
+            nearLeg.ankle + _depth,
+            nearLeg.toe + _depth,
+          )
+        : leg(farHip, p.ankle2!, p.knee2 ?? p.knee, p.foot2 ?? p.foot);
+
+    return _Skeleton._(
+      hip: p.hip,
+      shoulder: shoulder,
+      torsoDir: torsoDir,
+      headDir: headDir,
+      headCenter: headCenter,
+      arm: near,
+      farArm: far,
+      leg: nearLeg,
+      farLeg: farLeg,
+      farArmFree: p.hand2 != null,
+      farLegFree: p.ankle2 != null,
+    );
+  }
+
+  final Offset hip;
+  final Offset shoulder;
+  final Offset torsoDir;
+  final Offset headDir;
+  final Offset headCenter;
+  final _Arm arm;
+  final _Arm farArm;
+  final _Leg leg;
+  final _Leg farLeg;
+
+  /// Uzak kol / bacak yakın uzvun kopyası değil, kendi hedefine sahip.
+  final bool farArmFree;
+  final bool farLegFree;
+
+  Iterable<Offset> get points sync* {
+    const r = Offset(_L.head + 0.01, _L.head + 0.01);
+    const body = Offset(0.07, 0.07);
+    yield hip + body;
+    yield hip - body;
+    yield shoulder + body;
+    yield shoulder - body;
+    yield headCenter + r;
+    yield headCenter - r;
+    for (final a in [arm, farArm]) {
+      yield a.elbow;
+      yield a.wrist;
+    }
+    for (final l in [leg, farLeg]) {
+      yield l.knee;
+      yield l.ankle;
+      yield l.toe;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ekipman ve yükler
+// ---------------------------------------------------------------------------
+
+enum _PropKind { bar, parallelBars, bench, box, wall, pad }
+
+/// Arka plandaki sade ekipman çizgileri.
+class _Prop {
+  const _Prop.bar(this.a) : kind = _PropKind.bar, b = Offset.zero, w = 0;
+
+  /// [a] tutuş noktası, [w] bar yarı uzunluğu, [b].dy direklerin bittiği y.
+  const _Prop.parallelBars(this.a, this.w, this.b)
+    : kind = _PropKind.parallelBars;
+
+  /// [a]–[b] sehpa üst yüzeyi (eğimli olabilir), [w] kalınlık.
+  const _Prop.bench(this.a, this.b) : kind = _PropKind.bench, w = 0.03;
+
+  const _Prop.box(this.a, this.b) : kind = _PropKind.box, w = 0;
+
+  /// [a]–[b] duvar çizgisi.
+  const _Prop.wall(this.a, this.b) : kind = _PropKind.wall, w = 0;
+
+  /// [a]–[b] kalın ped çizgisi (sırt ya da ayak dayama).
+  const _Prop.pad(this.a, this.b, {this.w = 0.03}) : kind = _PropKind.pad;
+
+  final _PropKind kind;
+  final Offset a;
+  final Offset b;
+  final double w;
+}
+
+enum _Load {
+  none,
+  dumbbell,
+  barbell,
+  barbellBack,
+  barbellFront,
+  barbellHip,
+  plateKnee,
+  wheel,
+  handle,
+  footPlate,
+}
+
+// ---------------------------------------------------------------------------
+// Varyant tanımları (Faz 1 → Faz 2)
+// ---------------------------------------------------------------------------
+
+enum _KeyJoint { elbow, shoulder, hip, knee, ankle }
+
+class _Spec {
+  const _Spec({
+    required this.category,
+    required this.label,
+    required this.start,
+    required this.end,
+    required this.keyJoint,
+    this.facing = 1,
+    this.floor = true,
+    this.props = const [],
+    this.load = _Load.none,
+    this.cable,
+  });
+
+  final _Category category;
+  final String label;
+  final _Pose start;
+  final _Pose end;
+  final _KeyJoint keyJoint;
+
+  /// Göğsün gövde eksenine göre tarafı (+1: saat yönü dik). Sırtüstü ve
+  /// başı sağda yatan pozlarda -1.
+  final double facing;
+  final bool floor;
+  final List<_Prop> props;
+  final _Load load;
+
+  /// Kablo makarası (el bileğinden buraya kablo çizilir).
+  final Offset? cable;
+
+  bool get isometric => category == _Category.isometric;
+}
+
+const double _floorY = 0.915;
+
+const _hipStand = Offset(0.60, 0.46);
+const _ankleStand = Offset(0.60, 0.90);
+const _handHang = Offset(0.01, 0.305);
+const _bar = Offset(0.70, 0.10);
+
+_Pose _stand({
+  required Offset hand,
+  bool handRel = false,
+  Offset elbow = const Offset(0, 1),
+  double lift = 0,
+}) => _Pose(
+  hip: _hipStand,
+  torso: -90,
+  hand: hand,
+  handRel: handRel,
+  elbow: elbow,
+  ankle: _ankleStand,
+  lift: lift,
+);
+
+const _hangPose = _Pose(
+  hip: Offset(0.70, 0.71),
+  torso: -90,
+  hand: _bar,
+  elbow: Offset(0.3, 1),
+  ankle: Offset(0.68, 1.15),
+  foot: 70,
+);
+
+// Çene bar üstünde, eller köprücük / omuz hizasında; dirsek iç açısı ≥35°
+// için omuz barın biraz arkasında.
+const _pullTopPose = _Pose(
+  hip: Offset(0.546, 0.41),
+  torso: -78,
+  head: -95,
+  hand: _bar,
+  elbow: Offset(0.3, 1),
+  ankle: Offset(0.476, 0.835),
+  knee: Offset(1, 0.2),
+  foot: 70,
+);
+
+const _pushTopPose = _Pose(
+  hip: Offset(0.675, 0.714),
+  torso: -19,
+  hand: Offset(0.88, 0.905),
+  elbow: Offset(-1, -0.3),
+  ankle: Offset(0.25, 0.86),
+  knee: Offset(0, -1),
+  foot: 100,
+);
+
+const _pushBottomPose = _Pose(
+  hip: Offset(0.699, 0.829),
+  torso: -4,
+  hand: Offset(0.88, 0.905),
+  elbow: Offset(-1, -0.4),
+  ankle: Offset(0.25, 0.86),
+  knee: Offset(0, -1),
+  foot: 100,
+);
+
+_Spec _specFor(_Variant v) {
+  switch (v) {
+    // ===================== DİKEY ÇEKİŞ =====================
+    case _Variant.pullUp:
+      return const _Spec(
+        category: _Category.verticalPull,
+        label: 'Barfiks',
+        keyJoint: _KeyJoint.elbow,
+        floor: false,
+        props: [_Prop.bar(_bar)],
+        start: _hangPose,
+        end: _pullTopPose,
+      );
+    case _Variant.muscleUp:
+      return const _Spec(
+        category: _Category.verticalPull,
+        label: 'Muscle-up',
+        keyJoint: _KeyJoint.elbow,
+        floor: false,
+        props: [_Prop.bar(_bar)],
+        start: _hangPose,
+        end: _Pose(
+          hip: Offset(0.665, 0.10),
+          torso: -84,
+          hand: _bar,
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.64, 0.545),
+          foot: 70,
+        ),
+      );
+    case _Variant.latPulldown:
+      return const _Spec(
+        category: _Category.verticalPull,
+        label: 'Lat Pulldown',
+        keyJoint: _KeyJoint.elbow,
+        props: [_Prop.bench(Offset(0.40, 0.66), Offset(0.66, 0.66))],
+        load: _Load.handle,
+        cable: Offset(0.64, -0.22),
+        start: _Pose(
+          hip: Offset(0.55, 0.62),
+          torso: -96,
+          hand: Offset(0.60, 0.015),
+          elbow: Offset(0.3, 1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(1, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.55, 0.62),
+          torso: -102,
+          head: -85,
+          hand: Offset(0.60, 0.30),
+          elbow: Offset(-0.2, 1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(1, -1),
+        ),
+      );
+    case _Variant.uprightRow:
+      return _Spec(
+        category: _Category.verticalPull,
+        label: 'Upright Row',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.dumbbell,
+        start: _stand(hand: const Offset(0.63, 0.46)),
+        end: _stand(
+          hand: const Offset(0.66, 0.15),
+          elbow: const Offset(-0.2, -1),
+        ),
+      );
+    case _Variant.shrug:
+      return _Spec(
+        category: _Category.verticalPull,
+        label: 'Shrug',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.dumbbell,
+        start: _stand(hand: _handHang, handRel: true),
+        end: _stand(hand: _handHang, handRel: true, lift: 0.04),
+      );
+
+    // ===================== YATAY ÇEKİŞ =====================
+    case _Variant.bentRow:
+      return const _Spec(
+        category: _Category.horizontalPull,
+        label: 'Row',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.barbell,
+        start: _Pose(
+          hip: Offset(0.48, 0.50),
+          torso: -22,
+          hand: Offset(0.77, 0.69),
+          elbow: Offset(-0.3, -1),
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+        end: _Pose(
+          hip: Offset(0.48, 0.50),
+          torso: -25,
+          hand: Offset(0.64, 0.60),
+          elbow: Offset(-0.5, -1),
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+      );
+    case _Variant.dbRow:
+      return const _Spec(
+        category: _Category.horizontalPull,
+        label: 'Tek Kol Row',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.dumbbell,
+        props: [_Prop.bench(Offset(0.30, 0.64), Offset(1.00, 0.64))],
+        start: _Pose(
+          hip: Offset(0.50, 0.50),
+          torso: -10,
+          hand: Offset(0.80, 0.76),
+          elbow: Offset(-0.3, -1),
+          hand2: Offset(0.95, 0.62),
+          elbow2: Offset(-0.3, -1),
+          ankle: Offset(0.42, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.30, 0.60),
+          knee2: Offset(0.4, 1),
+          foot2: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.50),
+          torso: -12,
+          hand: Offset(0.66, 0.56),
+          elbow: Offset(-0.4, -1),
+          hand2: Offset(0.95, 0.62),
+          elbow2: Offset(-0.3, -1),
+          ankle: Offset(0.42, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.30, 0.60),
+          knee2: Offset(0.4, 1),
+          foot2: 180,
+        ),
+      );
+    case _Variant.seatedRow:
+      return const _Spec(
+        category: _Category.horizontalPull,
+        label: 'Cable Row',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.handle,
+        cable: Offset(1.10, 0.52),
+        props: [
+          _Prop.bench(Offset(0.25, 0.69), Offset(0.62, 0.69)),
+          _Prop.pad(Offset(0.95, 0.56), Offset(0.95, 0.74), w: 0.025),
+        ],
+        start: _Pose(
+          hip: Offset(0.45, 0.66),
+          torso: -70,
+          hand: Offset(0.86, 0.46),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.88, 0.66),
+          knee: Offset(0, -1),
+          foot: -80,
+        ),
+        end: _Pose(
+          hip: Offset(0.45, 0.66),
+          torso: -95,
+          hand: Offset(0.56, 0.50),
+          elbow: Offset(-1, -0.1),
+          ankle: Offset(0.88, 0.66),
+          knee: Offset(0, -1),
+          foot: -80,
+        ),
+      );
+    case _Variant.facePull:
+      return _Spec(
+        category: _Category.horizontalPull,
+        label: 'Face Pull',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.handle,
+        cable: const Offset(1.15, 0.05),
+        start: _stand(hand: const Offset(0.30, -0.02), handRel: true),
+        end: _stand(
+          hand: const Offset(0.06, -0.10),
+          handRel: true,
+          elbow: const Offset(-0.6, -1),
+        ),
+      );
+    case _Variant.rearFly:
+      return const _Spec(
+        category: _Category.horizontalPull,
+        label: 'Rear Delt Fly',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.dumbbell,
+        start: _Pose(
+          hip: Offset(0.48, 0.50),
+          torso: -25,
+          hand: Offset(0.02, 0.30),
+          handRel: true,
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+        end: _Pose(
+          hip: Offset(0.48, 0.50),
+          torso: -25,
+          hand: Offset(-0.10, -0.28),
+          handRel: true,
+          elbow: Offset(0.3, 1),
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+      );
+    case _Variant.australianRow:
+      return const _Spec(
+        category: _Category.horizontalPull,
+        label: 'Australian Row',
+        keyJoint: _KeyJoint.elbow,
+        facing: -1,
+        props: [_Prop.bar(Offset(0.92, 0.40))],
+        start: _Pose(
+          hip: Offset(0.637, 0.776),
+          torso: -13,
+          hand: Offset(0.92, 0.40),
+          elbow: Offset(-0.5, 1),
+          ankle: Offset(0.20, 0.88),
+          knee: Offset(0, -1),
+          foot: -70,
+        ),
+        end: _Pose(
+          hip: Offset(0.582, 0.642),
+          torso: -32,
+          hand: Offset(0.92, 0.40),
+          elbow: Offset(-0.5, 1),
+          ankle: Offset(0.20, 0.88),
+          knee: Offset(0, -1),
+          foot: -70,
+        ),
+      );
+
+    // ===================== DİKEY İTİŞ =====================
+    case _Variant.overheadPress:
+    case _Variant.dbShoulderPress:
+      return _Spec(
+        category: _Category.verticalPush,
+        label: 'Omuz Pres',
+        keyJoint: _KeyJoint.elbow,
+        load: v == _Variant.overheadPress ? _Load.barbell : _Load.dumbbell,
+        start: _stand(
+          hand: const Offset(0.67, 0.135),
+          elbow: const Offset(0.2, 1),
+        ),
+        end: _stand(hand: const Offset(0.62, -0.145)),
+      );
+    case _Variant.lateralRaise:
+      return _Spec(
+        category: _Category.verticalPush,
+        label: 'Lateral Raise',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.dumbbell,
+        start: _stand(hand: const Offset(0.63, 0.46)),
+        end: _stand(hand: const Offset(0.90, 0.15)),
+      );
+    case _Variant.pikePushUp:
+      return const _Spec(
+        category: _Category.verticalPush,
+        label: 'Pike Şınav',
+        keyJoint: _KeyJoint.elbow,
+        start: _Pose(
+          hip: Offset(0.48, 0.42),
+          torso: 55,
+          hand: Offset(0.83, 0.905),
+          elbow: Offset(-0.6, -1),
+          ankle: Offset(0.30, 0.86),
+          knee: Offset(1, 0),
+          foot: 100,
+        ),
+        end: _Pose(
+          hip: Offset(0.52, 0.47),
+          torso: 64,
+          hand: Offset(0.83, 0.905),
+          elbow: Offset(-0.6, -1),
+          ankle: Offset(0.30, 0.86),
+          knee: Offset(1, 0),
+          foot: 100,
+        ),
+      );
+    case _Variant.handstandPushUp:
+      return const _Spec(
+        category: _Category.verticalPush,
+        label: 'Amuda Kalkış Şınavı',
+        keyJoint: _KeyJoint.elbow,
+        facing: -1,
+        props: [_Prop.wall(Offset(0.47, -0.3), Offset(0.47, _floorY))],
+        start: _Pose(
+          hip: Offset(0.60, 0.45),
+          torso: 90,
+          hand: Offset(0.62, 0.905),
+          elbow: Offset(1, 0),
+          ankle: Offset(0.56, 0.01),
+          foot: -90,
+        ),
+        end: _Pose(
+          hip: Offset(0.60, 0.295),
+          torso: 90,
+          hand: Offset(0.62, 0.905),
+          elbow: Offset(1, 0),
+          ankle: Offset(0.56, -0.145),
+          foot: -90,
+        ),
+      );
+
+    // ===================== YATAY İTİŞ =====================
+    case _Variant.pushUp:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Şınav',
+        keyJoint: _KeyJoint.elbow,
+        start: _pushTopPose,
+        end: _pushBottomPose,
+      );
+    case _Variant.inclinePushUp:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Eğimli Şınav',
+        keyJoint: _KeyJoint.elbow,
+        props: [_Prop.box(Offset(0.82, 0.80), Offset(1.02, _floorY))],
+        start: _Pose(
+          hip: Offset(0.59, 0.635),
+          torso: -30,
+          hand: Offset(0.90, 0.79),
+          elbow: Offset(-1, -0.3),
+          ankle: Offset(0.20, 0.86),
+          knee: Offset(0, -1),
+          foot: 110,
+        ),
+        end: _Pose(
+          hip: Offset(0.623, 0.706),
+          torso: -20,
+          hand: Offset(0.90, 0.79),
+          elbow: Offset(-1, -0.4),
+          ankle: Offset(0.20, 0.86),
+          knee: Offset(0, -1),
+          foot: 110,
+        ),
+      );
+    case _Variant.kneePushUp:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Diz Şınavı',
+        keyJoint: _KeyJoint.elbow,
+        start: _Pose(
+          hip: Offset(0.588, 0.768),
+          torso: -35,
+          hand: Offset(0.85, 0.905),
+          elbow: Offset(-1, -0.3),
+          ankle: Offset(0.22, 0.77),
+          knee: Offset(0.2, 1),
+          foot: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.627, 0.86),
+          torso: -10,
+          hand: Offset(0.85, 0.905),
+          elbow: Offset(-1, -0.4),
+          ankle: Offset(0.22, 0.77),
+          knee: Offset(0.2, 1),
+          foot: 180,
+        ),
+      );
+    case _Variant.declinePushUp:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Decline Şınav',
+        keyJoint: _KeyJoint.elbow,
+        props: [_Prop.box(Offset(0.08, 0.72), Offset(0.32, _floorY))],
+        start: _Pose(
+          hip: Offset(0.667, 0.639),
+          torso: -6.5,
+          hand: Offset(0.95, 0.905),
+          elbow: Offset(-1, -0.3),
+          ankle: Offset(0.22, 0.69),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+        end: _Pose(
+          hip: Offset(0.665, 0.756),
+          torso: 8.4,
+          hand: Offset(0.95, 0.905),
+          elbow: Offset(-1, -0.5),
+          ankle: Offset(0.22, 0.69),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+      );
+    case _Variant.pseudoPlanchePushUp:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Pseudo Planche',
+        keyJoint: _KeyJoint.elbow,
+        // Eller kalça hizasına doğru geride, omuzlar bileklerin belirgin
+        // önünde (öne eğilme); ayak parmakları üzerinde.
+        start: _Pose(
+          hip: Offset(0.633, 0.74),
+          torso: -15.5,
+          hand: Offset(0.76, 0.905),
+          elbow: Offset(-1, -0.2),
+          ankle: Offset(0.20, 0.86),
+          knee: Offset(0, -1),
+          foot: 70,
+        ),
+        end: _Pose(
+          hip: Offset(0.649, 0.824),
+          torso: -4.6,
+          hand: Offset(0.76, 0.905),
+          elbow: Offset(-1, -0.2),
+          ankle: Offset(0.20, 0.86),
+          knee: Offset(0, -1),
+          foot: 70,
+        ),
+      );
+    case _Variant.benchPress:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Bench Press',
+        keyJoint: _KeyJoint.elbow,
+        facing: -1,
+        load: _Load.barbell,
+        props: [_Prop.bench(Offset(0.30, 0.655), Offset(0.98, 0.655))],
+        start: _Pose(
+          hip: Offset(0.55, 0.60),
+          torso: 0,
+          hand: Offset(0.84, 0.30),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.36, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.55, 0.60),
+          torso: 0,
+          hand: Offset(0.82, 0.47),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.36, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+      );
+    case _Variant.inclineBenchPress:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Incline Press',
+        keyJoint: _KeyJoint.elbow,
+        facing: -1,
+        load: _Load.dumbbell,
+        props: [
+          _Prop.bench(Offset(0.44, 0.73), Offset(0.84, 0.50)),
+          _Prop.bench(Offset(0.28, 0.73), Offset(0.48, 0.73)),
+        ],
+        start: _Pose(
+          hip: Offset(0.50, 0.65),
+          torso: -30,
+          hand: Offset(0.76, 0.19),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.32, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.65),
+          torso: -30,
+          hand: Offset(0.73, 0.36),
+          elbow: Offset(-0.4, 1),
+          ankle: Offset(0.32, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+      );
+    case _Variant.machineChestPress:
+      return const _Spec(
+        category: _Category.horizontalPush,
+        label: 'Chest Press',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.handle,
+        props: [
+          _Prop.bench(Offset(0.40, 0.66), Offset(0.66, 0.66)),
+          _Prop.pad(Offset(0.42, 0.62), Offset(0.40, 0.28)),
+        ],
+        start: _Pose(
+          hip: Offset(0.50, 0.62),
+          torso: -92,
+          hand: Offset(0.06, 0.06),
+          handRel: true,
+          elbow: Offset(-1, 0.3),
+          ankle: Offset(0.76, 0.90),
+          knee: Offset(1, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.62),
+          torso: -92,
+          hand: Offset(0.30, 0.04),
+          handRel: true,
+          elbow: Offset(-0.2, 1),
+          ankle: Offset(0.76, 0.90),
+          knee: Offset(1, -1),
+        ),
+      );
+    case _Variant.flyHighToLow:
+      return _Spec(
+        category: _Category.horizontalPush,
+        label: 'Fly',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.handle,
+        cable: const Offset(0.30, -0.18),
+        start: _stand(
+          hand: const Offset(0.12, 0.02),
+          handRel: true,
+          elbow: const Offset(0.2, 1),
+        ),
+        end: _stand(
+          hand: const Offset(0.27, 0.10),
+          handRel: true,
+          elbow: const Offset(0.2, 1),
+        ),
+      );
+    case _Variant.flyMid:
+      return _Spec(
+        category: _Category.horizontalPush,
+        label: 'Fly',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.handle,
+        cable: const Offset(0.20, 0.16),
+        start: _stand(
+          hand: const Offset(0.10, 0.03),
+          handRel: true,
+          elbow: const Offset(0.2, 1),
+        ),
+        end: _stand(
+          hand: const Offset(0.28, 0.07),
+          handRel: true,
+          elbow: const Offset(0.2, 1),
+        ),
+      );
+    case _Variant.flyLowToHigh:
+      return _Spec(
+        category: _Category.horizontalPush,
+        label: 'Fly',
+        keyJoint: _KeyJoint.shoulder,
+        load: _Load.handle,
+        cable: const Offset(0.30, 0.88),
+        start: _stand(
+          hand: const Offset(0.06, 0.22),
+          handRel: true,
+          elbow: const Offset(0.3, 1),
+        ),
+        end: _stand(
+          hand: const Offset(0.26, 0.055),
+          handRel: true,
+          elbow: const Offset(0.2, 1),
+        ),
+      );
+
+    // ===================== DIPS =====================
+    case _Variant.dip:
+      return const _Spec(
+        category: _Category.dips,
+        label: 'Dips',
+        keyJoint: _KeyJoint.elbow,
+        floor: false,
+        props: [_Prop.parallelBars(Offset(0.70, 0.50), 0.14, Offset(0, 0.95))],
+        start: _Pose(
+          hip: Offset(0.674, 0.489),
+          torso: -85,
+          hand: Offset(0.70, 0.50),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.55, 0.82),
+          knee: Offset(1, 0.3),
+          foot: 60,
+        ),
+        end: _Pose(
+          hip: Offset(0.623, 0.618),
+          torso: -68,
+          hand: Offset(0.70, 0.50),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.46, 0.86),
+          knee: Offset(1, 0.3),
+          foot: 60,
+        ),
+      );
+
+    // ===================== ÇÖMELME =====================
+    case _Variant.squat:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Squat',
+        keyJoint: _KeyJoint.knee,
+        start: _Pose(
+          hip: Offset(0.58, 0.46),
+          torso: -88,
+          hand: Offset(0.30, 0.02),
+          handRel: true,
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.44, 0.70),
+          torso: -55,
+          hand: Offset(0.30, 0.02),
+          handRel: true,
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+      );
+    case _Variant.backSquat:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Back Squat',
+        keyJoint: _KeyJoint.knee,
+        load: _Load.barbellBack,
+        start: _Pose(
+          hip: Offset(0.58, 0.46),
+          torso: -86,
+          hand: Offset(-0.07, 0.0),
+          handRel: true,
+          elbow: Offset(-0.3, 1),
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.44, 0.70),
+          torso: -52,
+          hand: Offset(-0.05, 0.05),
+          handRel: true,
+          elbow: Offset(-0.3, 1),
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+      );
+    case _Variant.frontSquat:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Front Squat',
+        keyJoint: _KeyJoint.knee,
+        load: _Load.barbellFront,
+        start: _Pose(
+          hip: Offset(0.58, 0.46),
+          torso: -90,
+          hand: Offset(0.07, -0.01),
+          handRel: true,
+          elbow: Offset(1, 0.2),
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.46, 0.71),
+          torso: -66,
+          hand: Offset(0.07, -0.01),
+          handRel: true,
+          elbow: Offset(1, 0.2),
+          ankle: _ankleStand,
+          knee: Offset(1, -0.2),
+        ),
+      );
+    case _Variant.boxJump:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Kutu Sıçrama',
+        keyJoint: _KeyJoint.knee,
+        props: [_Prop.box(Offset(0.68, 0.715), Offset(0.98, _floorY))],
+        start: _Pose(
+          hip: Offset(0.28, 0.70),
+          torso: -50,
+          hand: Offset(-0.15, 0.26),
+          handRel: true,
+          ankle: Offset(0.40, 0.90),
+          knee: Offset(1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.80, 0.265),
+          torso: -88,
+          hand: Offset(0.22, 0.12),
+          handRel: true,
+          ankle: Offset(0.80, 0.70),
+          knee: Offset(1, -0.2),
+        ),
+      );
+    case _Variant.lunge:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Hamle',
+        keyJoint: _KeyJoint.knee,
+        start: _Pose(
+          hip: Offset(0.58, 0.47),
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.76, 0.90),
+          knee: Offset(1, 0),
+          ankle2: Offset(0.38, 0.86),
+          knee2: Offset(0.2, 1),
+          foot2: 60,
+        ),
+        end: _Pose(
+          hip: Offset(0.57, 0.66),
+          torso: -88,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.76, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.38, 0.86),
+          knee2: Offset(0.2, 1),
+          foot2: 60,
+        ),
+      );
+    case _Variant.bulgarianSplitSquat:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Bulgarian Split Squat',
+        keyJoint: _KeyJoint.knee,
+        props: [_Prop.bench(Offset(0.08, 0.655), Offset(0.36, 0.655))],
+        start: _Pose(
+          hip: Offset(0.60, 0.47),
+          torso: -88,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.72, 0.90),
+          knee: Offset(1, 0),
+          ankle2: Offset(0.30, 0.61),
+          knee2: Offset(0, 1),
+          foot2: 175,
+        ),
+        end: _Pose(
+          hip: Offset(0.58, 0.66),
+          torso: -80,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.72, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.30, 0.61),
+          knee2: Offset(0, 1),
+          foot2: 175,
+        ),
+      );
+    case _Variant.pistolSquat:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Pistol Squat',
+        keyJoint: _KeyJoint.knee,
+        start: _Pose(
+          hip: Offset(0.55, 0.46),
+          torso: -88,
+          hand: Offset(0.30, 0.02),
+          handRel: true,
+          ankle: Offset(0.55, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.82, 0.80),
+          knee2: Offset(1, 0),
+        ),
+        end: _Pose(
+          hip: Offset(0.42, 0.74),
+          torso: -50,
+          hand: Offset(0.30, 0.02),
+          handRel: true,
+          ankle: Offset(0.55, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.86, 0.71),
+          knee2: Offset(0, -1),
+        ),
+      );
+    case _Variant.legPress:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Leg Press',
+        keyJoint: _KeyJoint.knee,
+        load: _Load.footPlate,
+        props: [_Prop.bench(Offset(0.10, 0.50), Offset(0.44, 0.79))],
+        start: _Pose(
+          hip: Offset(0.40, 0.70),
+          torso: -140,
+          hand: Offset(0.45, 0.74),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.62, 0.45),
+          knee: Offset(-0.5, -1),
+          foot: -120,
+        ),
+        end: _Pose(
+          hip: Offset(0.40, 0.70),
+          torso: -140,
+          hand: Offset(0.45, 0.74),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.70, 0.37),
+          knee: Offset(-0.5, -1),
+          foot: -120,
+        ),
+      );
+    case _Variant.legExtension:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Leg Extension',
+        keyJoint: _KeyJoint.knee,
+        props: [
+          _Prop.bench(Offset(0.36, 0.66), Offset(0.74, 0.66)),
+          _Prop.pad(Offset(0.40, 0.62), Offset(0.37, 0.30)),
+        ],
+        start: _Pose(
+          hip: Offset(0.50, 0.62),
+          torso: -95,
+          hand: Offset(0.56, 0.64),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.75, 0.84),
+          knee: Offset(0.6, -1),
+          foot: 10,
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.62),
+          torso: -95,
+          hand: Offset(0.56, 0.64),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.94, 0.58),
+          knee: Offset(0.6, -1),
+          foot: -80,
+        ),
+      );
+    case _Variant.calfRaise:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Kalf',
+        keyJoint: _KeyJoint.ankle,
+        start: _Pose(
+          hip: _hipStand,
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: _ankleStand,
+        ),
+        end: _Pose(
+          hip: Offset(0.61, 0.40),
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.62, 0.845),
+          foot: 52,
+        ),
+      );
+    case _Variant.seatedCalfRaise:
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Oturarak Kalf',
+        keyJoint: _KeyJoint.ankle,
+        load: _Load.plateKnee,
+        props: [_Prop.bench(Offset(0.28, 0.71), Offset(0.58, 0.71))],
+        start: _Pose(
+          hip: Offset(0.46, 0.67),
+          torso: -88,
+          hand: Offset(0.64, 0.64),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.69, 0.90),
+          knee: Offset(0.3, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.46, 0.67),
+          torso: -88,
+          hand: Offset(0.64, 0.60),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.70, 0.845),
+          knee: Offset(0.3, -1),
+          foot: 52,
+        ),
+      );
+
+    // ===================== KALÇA MENTEŞESİ =====================
+    case _Variant.deadlift:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Deadlift',
+        keyJoint: _KeyJoint.hip,
+        load: _Load.barbell,
+        start: _Pose(
+          hip: Offset(0.40, 0.60),
+          torso: -15,
+          hand: _handHang,
+          handRel: true,
+          ankle: _ankleStand,
+          knee: Offset(1, -0.3),
+        ),
+        end: _Pose(
+          hip: Offset(0.57, 0.46),
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: _ankleStand,
+          knee: Offset(1, -0.3),
+        ),
+      );
+    case _Variant.romanianDeadlift:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'RDL',
+        keyJoint: _KeyJoint.hip,
+        load: _Load.barbell,
+        start: _Pose(
+          hip: Offset(0.40, 0.50),
+          torso: -12,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.57, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+        end: _Pose(
+          hip: Offset(0.57, 0.46),
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.57, 0.90),
+          knee: Offset(1, -0.3),
+        ),
+      );
+    case _Variant.backExtension:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Back Extension',
+        keyJoint: _KeyJoint.hip,
+        props: [
+          _Prop.pad(Offset(0.45, 0.63), Offset(0.58, 0.53), w: 0.035),
+          _Prop.pad(Offset(0.13, 0.86), Offset(0.13, _floorY), w: 0.03),
+        ],
+        start: _Pose(
+          hip: Offset(0.50, 0.55),
+          torso: 55,
+          hand: Offset(0.06, 0.06),
+          handRel: true,
+          elbow: Offset(1, 0),
+          ankle: Offset(0.18, 0.82),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.55),
+          torso: -40,
+          hand: Offset(0.06, 0.06),
+          handRel: true,
+          elbow: Offset(1, 0),
+          ankle: Offset(0.18, 0.82),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+      );
+    case _Variant.hipThrust:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Hip Thrust',
+        keyJoint: _KeyJoint.hip,
+        load: _Load.barbellHip,
+        props: [_Prop.bench(Offset(0.02, 0.675), Offset(0.30, 0.675))],
+        start: _Pose(
+          hip: Offset(0.52, 0.86),
+          torso: -140,
+          head: 180,
+          hand: Offset(0.52, 0.78),
+          elbow: Offset(0, -1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.56, 0.64),
+          torso: 180,
+          head: 180,
+          hand: Offset(0.56, 0.57),
+          elbow: Offset(0, -1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+      );
+    case _Variant.gluteBridge:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Köprü',
+        keyJoint: _KeyJoint.hip,
+        start: _Pose(
+          hip: Offset(0.60, 0.86),
+          torso: 180,
+          head: 180,
+          hand: Offset(0.62, 0.90),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.546, 0.688),
+          torso: 145,
+          head: 180,
+          hand: Offset(0.62, 0.90),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+      );
+    case _Variant.legCurl:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Leg Curl',
+        keyJoint: _KeyJoint.knee,
+        props: [_Prop.bench(Offset(0.12, 0.855), Offset(0.95, 0.855))],
+        start: _Pose(
+          hip: Offset(0.50, 0.80),
+          torso: 0,
+          hand: Offset(0.95, 0.835),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.06, 0.80),
+          knee: Offset(0, 1),
+          foot: 90,
+        ),
+        end: _Pose(
+          hip: Offset(0.50, 0.80),
+          torso: 0,
+          hand: Offset(0.95, 0.835),
+          elbow: Offset(-0.3, 1),
+          ankle: Offset(0.33, 0.61),
+          knee: Offset(0, 1),
+          foot: -30,
+        ),
+      );
+    case _Variant.nordicCurl:
+      return const _Spec(
+        category: _Category.hinge,
+        label: 'Nordic Curl',
+        keyJoint: _KeyJoint.knee,
+        props: [_Prop.pad(Offset(0.15, 0.83), Offset(0.27, 0.83), w: 0.03)],
+        start: _Pose(
+          hip: Offset(0.46, 0.64),
+          torso: -90,
+          hand: Offset(0.08, 0.10),
+          handRel: true,
+          ankle: Offset(0.22, 0.88),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.676, 0.80),
+          torso: -20,
+          hand: Offset(0.18, 0.22),
+          handRel: true,
+          ankle: Offset(0.22, 0.88),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+      );
+
+    // ===================== KOL İZOLASYON =====================
+    case _Variant.curl:
+    case _Variant.dumbbellCurl:
+      return _Spec(
+        category: _Category.armIsolation,
+        label: 'Biceps Curl',
+        keyJoint: _KeyJoint.elbow,
+        load: v == _Variant.curl ? _Load.barbell : _Load.dumbbell,
+        start: _stand(
+          hand: const Offset(0.62, 0.47),
+          elbow: const Offset(-0.3, 1),
+        ),
+        end: _stand(
+          hand: const Offset(0.68, 0.20),
+          elbow: const Offset(-0.3, 1),
+        ),
+      );
+    case _Variant.pushdown:
+      return _Spec(
+        category: _Category.armIsolation,
+        label: 'Pushdown',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.handle,
+        cable: const Offset(0.78, -0.22),
+        start: _stand(
+          hand: const Offset(0.70, 0.24),
+          elbow: const Offset(-0.1, 1),
+        ),
+        end: _stand(hand: const Offset(0.64, 0.47)),
+      );
+    case _Variant.skullCrusher:
+      return const _Spec(
+        category: _Category.armIsolation,
+        label: 'Skull Crusher',
+        keyJoint: _KeyJoint.elbow,
+        facing: -1,
+        load: _Load.dumbbell,
+        props: [_Prop.bench(Offset(0.30, 0.655), Offset(0.98, 0.655))],
+        start: _Pose(
+          hip: Offset(0.55, 0.60),
+          torso: 0,
+          hand: Offset(0.95, 0.50),
+          elbow: Offset(-0.4, -1),
+          ankle: Offset(0.36, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+        end: _Pose(
+          hip: Offset(0.55, 0.60),
+          torso: 0,
+          hand: Offset(0.82, 0.295),
+          elbow: Offset(-0.4, -1),
+          ankle: Offset(0.36, 0.895),
+          knee: Offset(-1, -0.2),
+        ),
+      );
+    case _Variant.overheadExtension:
+      return _Spec(
+        category: _Category.armIsolation,
+        label: 'Triceps Extension',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.dumbbell,
+        start: _stand(
+          hand: const Offset(-0.06, -0.10),
+          handRel: true,
+          elbow: const Offset(0.3, -1),
+        ),
+        end: _stand(
+          hand: const Offset(0.03, -0.305),
+          handRel: true,
+          elbow: const Offset(0.3, -1),
+        ),
+      );
+
+    // ===================== DİNAMİK KARIN =====================
+    case _Variant.crunch:
+      return const _Spec(
+        category: _Category.dynamicCore,
+        label: 'Crunch',
+        keyJoint: _KeyJoint.hip,
+        start: _Pose(
+          hip: Offset(0.55, 0.86),
+          torso: 180,
+          hand: Offset(-0.10, -0.06),
+          handRel: true,
+          elbow: Offset(0.3, -1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.55, 0.86),
+          torso: -150,
+          hand: Offset(-0.06, -0.10),
+          handRel: true,
+          elbow: Offset(0.3, -1),
+          ankle: Offset(0.80, 0.90),
+          knee: Offset(0, -1),
+        ),
+      );
+    case _Variant.cableCrunch:
+      return const _Spec(
+        category: _Category.dynamicCore,
+        label: 'Cable Crunch',
+        keyJoint: _KeyJoint.hip,
+        load: _Load.handle,
+        cable: Offset(0.70, -0.15),
+        start: _Pose(
+          hip: Offset(0.46, 0.65),
+          torso: -88,
+          hand: Offset(0.06, -0.03),
+          handRel: true,
+          elbow: Offset(1, 0.3),
+          ankle: Offset(0.20, 0.88),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.42, 0.62),
+          torso: -15,
+          head: 30,
+          hand: Offset(0.07, 0.03),
+          handRel: true,
+          elbow: Offset(0.3, 1),
+          ankle: Offset(0.20, 0.88),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+      );
+    case _Variant.hangingLegRaise:
+      return const _Spec(
+        category: _Category.dynamicCore,
+        label: 'Bacak Kaldırma',
+        keyJoint: _KeyJoint.hip,
+        floor: false,
+        props: [_Prop.bar(_bar)],
+        start: _Pose(
+          hip: Offset(0.70, 0.71),
+          torso: -90,
+          hand: _bar,
+          ankle: Offset(0.70, 1.155),
+          foot: 70,
+        ),
+        end: _Pose(
+          hip: Offset(0.68, 0.70),
+          torso: -92,
+          hand: _bar,
+          ankle: Offset(1.12, 0.66),
+          knee: Offset(0, -1),
+          foot: -10,
+        ),
+      );
+    case _Variant.abWheel:
+      return const _Spec(
+        category: _Category.dynamicCore,
+        label: 'Ab Wheel',
+        keyJoint: _KeyJoint.hip,
+        load: _Load.wheel,
+        start: _Pose(
+          hip: Offset(0.522, 0.80),
+          torso: -10,
+          hand: Offset(1.10, 0.86),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.12, 0.86),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.45, 0.58),
+          torso: -5,
+          head: 40,
+          hand: Offset(0.78, 0.86),
+          elbow: Offset(0, 1),
+          ankle: Offset(0.12, 0.86),
+          knee: Offset(0.3, 1),
+          foot: 180,
+        ),
+      );
+    case _Variant.pallofPress:
+      return _Spec(
+        category: _Category.dynamicCore,
+        label: 'Pallof Press',
+        keyJoint: _KeyJoint.elbow,
+        load: _Load.handle,
+        cable: const Offset(0.20, 0.27),
+        start: _stand(
+          hand: const Offset(0.07, 0.10),
+          handRel: true,
+          elbow: const Offset(-0.2, 1),
+        ),
+        end: _stand(hand: const Offset(0.30, 0.07), handRel: true),
+      );
+
+    // ===================== İZOMETRİK =====================
+    case _Variant.plank:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Plank',
+        keyJoint: _KeyJoint.hip,
+        start: _Pose(
+          hip: Offset(0.665, 0.83),
+          torso: -10,
+          hand: Offset(1.10, 0.905),
+          ankle: Offset(0.22, 0.86),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+        end: _Pose(
+          hip: Offset(0.66, 0.775),
+          torso: -4,
+          hand: Offset(1.10, 0.905),
+          ankle: Offset(0.22, 0.86),
+          knee: Offset(0, -1),
+          foot: 100,
+        ),
+      );
+    case _Variant.sidePlank:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Yan Plank',
+        keyJoint: _KeyJoint.hip,
+        // Yan duruş (göğüs kameraya dönük): alt dirsek omzun dikey hizasında,
+        // önkol zeminde; gövde ve bacaklar düz diyagonal, ayaklar üst üste,
+        // üst kol yukarı uzanmış. Zemine bakan alt kenar = oblikler.
+        start: _Pose(
+          hip: Offset(0.60, 0.86),
+          torso: -9,
+          hand: Offset(1.03, 0.905),
+          elbow: Offset(-0.3, 1),
+          hand2: Offset(0.93, 0.62),
+          elbow2: Offset(1, 0.3),
+          ankle: Offset(0.145, 0.87),
+          knee: Offset(0, -1),
+          foot: 30,
+        ),
+        end: _Pose(
+          hip: Offset(0.588, 0.789),
+          torso: -10.4,
+          hand: Offset(1.03, 0.905),
+          elbow: Offset(-0.3, 1),
+          hand2: Offset(0.875, 0.42),
+          elbow2: Offset(1, 0),
+          ankle: Offset(0.145, 0.87),
+          knee: Offset(0, -1),
+          foot: 30,
+        ),
+      );
+    case _Variant.hollowHold:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Hollow',
+        keyJoint: _KeyJoint.hip,
+        start: _Pose(
+          hip: Offset(0.52, 0.87),
+          torso: 180,
+          hand: Offset(-0.30, -0.02),
+          handRel: true,
+          ankle: Offset(0.86, 0.56),
+          knee: Offset(0, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.52, 0.87),
+          torso: -167,
+          hand: Offset(-0.30, -0.06),
+          handRel: true,
+          ankle: Offset(0.96, 0.75),
+          knee: Offset(0, -1),
+        ),
+      );
+    case _Variant.archHold:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Arch',
+        keyJoint: _KeyJoint.hip,
+        start: _Pose(
+          hip: Offset(0.48, 0.865),
+          torso: 0,
+          hand: Offset(0.30, 0.03),
+          handRel: true,
+          ankle: Offset(0.03, 0.88),
+          knee: Offset(0, 1),
+          foot: 180,
+        ),
+        end: _Pose(
+          hip: Offset(0.48, 0.87),
+          torso: -14,
+          hand: Offset(0.30, -0.05),
+          handRel: true,
+          ankle: Offset(0.04, 0.79),
+          knee: Offset(0, 1),
+          foot: 170,
+        ),
+      );
+    case _Variant.lSit:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'L-Sit',
+        keyJoint: _KeyJoint.hip,
+        props: [
+          _Prop.parallelBars(Offset(0.60, 0.48), 0.09, Offset(0, _floorY)),
+        ],
+        start: _Pose(
+          hip: Offset(0.60, 0.47),
+          torso: -90,
+          hand: Offset(0.60, 0.48),
+          ankle: Offset(0.60, 0.86),
+          knee: Offset(1, 0),
+          foot: 70,
+        ),
+        end: _Pose(
+          hip: Offset(0.60, 0.47),
+          torso: -90,
+          hand: Offset(0.60, 0.48),
+          ankle: Offset(1.04, 0.48),
+          knee: Offset(0, -1),
+          foot: 0,
+        ),
+      );
+    case _Variant.supportHold:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Destek Tutuşu',
+        keyJoint: _KeyJoint.elbow,
+        floor: false,
+        props: [_Prop.parallelBars(Offset(0.70, 0.50), 0.14, Offset(0, 0.95))],
+        start: _Pose(
+          hip: Offset(0.68, 0.52),
+          torso: -88,
+          hand: Offset(0.70, 0.50),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.66, 0.96),
+          foot: 70,
+        ),
+        end: _Pose(
+          hip: Offset(0.684, 0.489),
+          torso: -87,
+          hand: Offset(0.70, 0.50),
+          elbow: Offset(-1, 0),
+          ankle: Offset(0.55, 0.82),
+          knee: Offset(1, 0.3),
+          foot: 60,
+        ),
+      );
+    case _Variant.tuckPlanche:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Tuck Planche',
+        keyJoint: _KeyJoint.elbow,
+        start: _Pose(
+          hip: Offset(0.38, 0.74),
+          torso: -20,
+          hand: Offset(0.62, 0.905),
+          elbow: Offset(-1, -0.3),
+          ankle: Offset(0.42, 0.90),
+          knee: Offset(1, -0.3),
+          foot: 10,
+        ),
+        end: _Pose(
+          hip: Offset(0.40, 0.62),
+          torso: -4,
+          hand: Offset(0.62, 0.905),
+          elbow: Offset(-1, -0.3),
+          ankle: Offset(0.40, 0.80),
+          knee: Offset(1, 0.3),
+          foot: 60,
+        ),
+      );
+    case _Variant.tuckFrontLever:
+    case _Variant.frontLeverRaise:
+      final tuck = v == _Variant.tuckFrontLever;
+      return _Spec(
+        // Tuck front lever statik tutuş; front lever raise asılıdan lever'a
+        // dinamik bir dikey çekiş (lat) hareketidir.
+        category: tuck ? _Category.isometric : _Category.verticalPull,
+        label: tuck ? 'Tuck Front Lever' : 'Front Lever Raise',
+        keyJoint: _KeyJoint.shoulder,
+        facing: -1,
+        floor: false,
+        props: const [_Prop.bar(_bar)],
+        start: _hangPose,
+        end: _Pose(
+          hip: const Offset(0.30, 0.39),
+          torso: 0,
+          hand: _bar,
+          ankle: tuck ? const Offset(0.40, 0.56) : const Offset(-0.15, 0.40),
+          knee: tuck ? const Offset(1, -0.6) : const Offset(0, -1),
+          foot: tuck ? 20 : 180,
+        ),
+      );
+    case _Variant.deadHang:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Asılı Kalma',
+        keyJoint: _KeyJoint.shoulder,
+        floor: false,
+        props: [_Prop.bar(_bar)],
+        start: _Pose(
+          hip: Offset(0.70, 0.735),
+          torso: -90,
+          hand: _bar,
+          ankle: Offset(0.69, 1.18),
+          foot: 70,
+          lift: 0.025,
+        ),
+        end: _Pose(
+          hip: Offset(0.70, 0.71),
+          torso: -90,
+          hand: _bar,
+          ankle: Offset(0.69, 1.155),
+          foot: 70,
+        ),
+      );
+    case _Variant.pullUpHold:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Barfiks Tutuş',
+        keyJoint: _KeyJoint.elbow,
+        floor: false,
+        props: [_Prop.bar(_bar)],
+        start: _hangPose,
+        end: _pullTopPose,
+      );
+    case _Variant.wallSit:
+      return const _Spec(
+        category: _Category.isometric,
+        label: 'Duvar Oturuşu',
+        keyJoint: _KeyJoint.knee,
+        props: [_Prop.wall(Offset(0.29, -0.3), Offset(0.29, _floorY))],
+        start: _Pose(
+          hip: Offset(0.36, 0.48),
+          torso: -90,
+          hand: _handHang,
+          handRel: true,
+          ankle: Offset(0.54, 0.90),
+          knee: Offset(1, -1),
+        ),
+        end: _Pose(
+          hip: Offset(0.36, 0.68),
+          torso: -90,
+          hand: Offset(0.16, 0.26),
+          handRel: true,
+          ankle: Offset(0.59, 0.90),
+          knee: Offset(1, -1),
+        ),
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Çizim
+// ---------------------------------------------------------------------------
+
+class _FigureColors {
+  const _FigureColors({
+    required this.muscle,
+    required this.skin,
+    required this.gap,
+    required this.prop,
+    required this.load,
+    required this.floor,
+    required this.highlight,
+    required this.labelStyle,
+  });
+
+  final Color muscle;
+  final Color skin;
+  final Color gap;
+  final Color prop;
+  final Color load;
+  final Color floor;
+  final Color highlight;
+  final TextStyle labelStyle;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _FigureColors &&
+      other.muscle == muscle &&
+      other.skin == skin &&
+      other.gap == gap &&
+      other.prop == prop &&
+      other.load == load &&
+      other.floor == floor &&
+      other.highlight == highlight &&
+      other.labelStyle == labelStyle;
+
+  @override
+  int get hashCode =>
+      Object.hash(muscle, skin, gap, prop, load, floor, highlight, labelStyle);
+}
+
+/// Catmull-Rom ile kapalı, yumuşak yol.
+Path _smoothClosed(List<Offset> p) {
+  final path = Path()..moveTo(p[0].dx, p[0].dy);
+  final n = p.length;
+  for (var i = 0; i < n; i++) {
+    final p0 = p[(i - 1 + n) % n];
+    final p1 = p[i];
+    final p2 = p[(i + 1) % n];
+    final p3 = p[(i + 2) % n];
+    final c1 = p1 + (p2 - p0) / 6;
+    final c2 = p2 - (p3 - p1) / 6;
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  return path..close();
+}
+
+/// Kas karnı şeklinde (ortası şişkin) uzuv yolu.
+Path _limbPath(
+  Offset a,
+  Offset b,
+  double wa,
+  double wm,
+  double wb, {
+  double bias = 0,
+}) {
+  final d = b - a;
+  final u = _unit(d);
+  final n = _perp(u);
+  final mid = a + d * 0.42;
+  return _smoothClosed([
+    a - u * (wa * 0.85),
+    a + n * wa,
+    mid + n * (wm * (1 + bias)),
+    b + n * wb,
+    b + u * (wb * 0.85),
+    b - n * wb,
+    mid - n * (wm * (1 - bias)),
+    a - n * wa,
+  ]);
+}
+
+class _FormPainter extends CustomPainter {
+  _FormPainter({
+    required this.animation,
+    required this.spec,
+    required this.intensity,
+    required this.colors,
+    required this.front,
+    required this.grip,
+    required this.topInset,
+    required this.handMode,
+    required this.variant,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final _Spec spec;
+  final Map<_Part, double> intensity;
+  final _FigureColors colors;
+
+  /// Ön perspektif (true) ya da yan perspektif.
+  final bool front;
+  final _Grip grip;
+
+  /// Üstteki gösterge / açı düğmesi için ayrılan boşluk (px).
+  final double topInset;
+
+  /// Elin hareketteki görevi (zemin / bar / kavrama / serbest).
+  final _HandMode handMode;
+
+  /// Ön görünümde dirsek kutup vektörü seçimi için hareket varyantı.
+  final _Variant variant;
+
+  static const double _pad = 0.05;
+  static const double _plate = 0.085;
+  static const double _bell = 0.032;
+
+  /// Animasyon boyunca figürün kapladığı alan (sabit çerçeve için).
+  Rect _bounds() {
+    var minX = double.infinity, minY = double.infinity;
+    var maxX = -double.infinity, maxY = -double.infinity;
+    void add(Offset o) {
+      minX = math.min(minX, o.dx);
+      minY = math.min(minY, o.dy);
+      maxX = math.max(maxX, o.dx);
+      maxY = math.max(maxY, o.dy);
+    }
+
+    for (var i = 0; i <= 6; i++) {
+      final ti = spec.isometric ? 1.0 : i / 6;
+      final s = _Skeleton.from(
+        _Pose.lerp(spec.start, spec.end, ti),
+        spec.facing,
+      );
+      s.points.forEach(add);
+      final load = _loadCenter(s);
+      if (load != null) {
+        final r = _loadRadius;
+        add(load + Offset(r, r));
+        add(load - Offset(r, r));
+      }
+    }
+    for (final p in spec.props) {
+      switch (p.kind) {
+        case _PropKind.bar:
+          add(p.a + const Offset(0.04, 0.04));
+          add(p.a - const Offset(0.04, 0.12));
+          break;
+        case _PropKind.parallelBars:
+          add(p.a - Offset(p.w, 0));
+          add(p.a + Offset(p.w, 0));
+          break;
+        case _PropKind.bench:
+        case _PropKind.box:
+        case _PropKind.pad:
+          add(p.a);
+          add(p.b);
+          break;
+        case _PropKind.wall:
+          add(Offset(p.a.dx, minY));
+          break;
+      }
+    }
+    final cable = spec.cable;
+    if (cable != null) add(cable);
+    if (spec.floor) add(Offset(minX, _floorY));
+    return Rect.fromLTRB(minX, minY, maxX, maxY).inflate(_pad);
+  }
+
+  double get _loadRadius => switch (spec.load) {
+    _Load.barbell ||
+    _Load.barbellBack ||
+    _Load.barbellFront ||
+    _Load.barbellHip ||
+    _Load.plateKnee => _plate,
+    _Load.wheel => 0.045,
+    _Load.dumbbell => _bell,
+    _Load.handle || _Load.footPlate => 0.02,
+    _Load.none => 0,
+  };
+
+  Offset _front(_Skeleton s) => _perp(s.torsoDir) * spec.facing;
+
+  Offset? _loadCenter(_Skeleton s) {
+    switch (spec.load) {
+      case _Load.none:
+      case _Load.footPlate:
+        return null;
+      case _Load.dumbbell:
+      case _Load.barbell:
+      case _Load.handle:
+        return s.arm.wrist + _unit(s.arm.wrist - s.arm.elbow) * 0.012;
+      case _Load.barbellBack:
+        return s.shoulder - _front(s) * 0.07 - s.torsoDir * 0.01;
+      case _Load.barbellFront:
+        return s.shoulder + _front(s) * 0.085;
+      case _Load.barbellHip:
+        return s.hip + _front(s) * 0.10;
+      case _Load.plateKnee:
+        return s.leg.knee + const Offset(-0.06, -0.08);
+      case _Load.wheel:
+        return Offset(s.arm.wrist.dx, _floorY - 0.045);
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final bounds = front ? _frontBounds() : _bounds();
+    final availH = math.max(1.0, size.height - topInset);
+    // Küçük kalıplar (ör. tuck planche) aşırı büyütülmesin: en fazla
+    // 0.8 birim yükseklik tüm alanı doldurur.
+    final scale = math.min(
+      math.min(size.width / bounds.width, availH / bounds.height),
+      availH / 0.8,
+    );
+    final dx = (size.width - bounds.width * scale) / 2 - bounds.left * scale;
+    final dy =
+        topInset + (availH - bounds.height * scale) / 2 - bounds.top * scale;
+
+    final t = animation.value;
+    // İzometrik tutuş: figür 2. pozisyonda sabit; animasyon yalnızca
+    // gerilim nabzını sürer.
+    final poseT = spec.isometric ? 1.0 : t;
+    final s = _Skeleton.from(
+      _Pose.lerp(spec.start, spec.end, poseT),
+      spec.facing,
+    );
+
+    // Zemin (tam genişlik).
+    if (spec.floor) {
+      final y = _floorY * scale + dy;
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        Paint()
+          ..color = colors.floor
+          ..strokeWidth = 1,
+      );
+    }
+
+    canvas.save();
+    canvas.translate(dx, dy);
+    canvas.scale(scale);
+    final px = 1 / scale; // 1 ekran pikseli (figür biriminde)
+
+    if (front) {
+      _paintFrontScene(canvas, s, px, poseT, t);
+      canvas.restore();
+      return;
+    }
+
+    _paintProps(canvas, px);
+    _paintCable(canvas, s, px);
+    _paintBody(canvas, s, px, t);
+    _paintLoad(canvas, s, px);
+    _paintJointArc(canvas, s, px);
+    canvas.restore();
+
+    if (spec.isometric) _paintAngleLabel(canvas, s, scale, Offset(dx, dy));
+  }
+
+  // ---------------------------------------------------------------- props
+  void _paintProps(Canvas canvas, double px) {
+    Paint line(double w) => Paint()
+      ..color = colors.prop
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * px
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = colors.prop;
+    for (final p in spec.props) {
+      switch (p.kind) {
+        case _PropKind.bar:
+          // Yan görünümde bar kesiti (el halkası bunu sarar); üstte taşıyıcı.
+          canvas.drawLine(p.a, p.a - const Offset(0, 0.14), line(1.5));
+          canvas.drawCircle(p.a, 0.016, Paint()..color = colors.load);
+          break;
+        case _PropKind.parallelBars:
+          final y = p.a.dy + 0.016;
+          canvas.drawLine(
+            Offset(p.a.dx - p.w, y),
+            Offset(p.a.dx + p.w, y),
+            line(5),
+          );
+          for (final x in [p.a.dx - p.w * 0.7, p.a.dx + p.w * 0.7]) {
+            canvas.drawLine(Offset(x, y), Offset(x, p.b.dy), line(2.5));
+          }
+          break;
+        case _PropKind.bench:
+          final u = _unit(p.b - p.a);
+          final n = _perp(u);
+          final down = n.dy >= 0 ? n : -n;
+          final pad = Path()
+            ..moveTo(p.a.dx, p.a.dy)
+            ..lineTo(p.b.dx, p.b.dy)
+            ..lineTo((p.b + down * p.w).dx, (p.b + down * p.w).dy)
+            ..lineTo((p.a + down * p.w).dx, (p.a + down * p.w).dy)
+            ..close();
+          canvas.drawPath(pad, fill);
+          for (final f in [0.15, 0.85]) {
+            final top = Offset.lerp(p.a, p.b, f)! + down * p.w;
+            if (top.dy < _floorY) {
+              canvas.drawLine(top, Offset(top.dx, _floorY), line(2.5));
+            }
+          }
+          break;
+        case _PropKind.box:
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromPoints(p.a, p.b),
+              const Radius.circular(0.012),
+            ),
+            line(2),
+          );
+          break;
+        case _PropKind.wall:
+          canvas.drawLine(p.a, p.b, line(3));
+          break;
+        case _PropKind.pad:
+          canvas.drawLine(
+            p.a,
+            p.b,
+            Paint()
+              ..color = colors.prop
+              ..strokeWidth = p.w
+              ..strokeCap = StrokeCap.round,
+          );
+          break;
+      }
+    }
+  }
+
+  void _paintCable(Canvas canvas, _Skeleton s, double px) {
+    final anchor = spec.cable;
+    if (anchor == null) return;
+    canvas.drawLine(
+      anchor,
+      s.arm.wrist,
+      Paint()
+        ..color = colors.prop
+        ..strokeWidth = 1.2 * px,
+    );
+    canvas.drawCircle(anchor, 0.018, Paint()..color = colors.prop);
+    canvas.drawCircle(anchor, 0.007, Paint()..color = colors.gap);
+  }
+
+  // ---------------------------------------------------------------- body
+  Color _fillFor(_Part part, double pulse) {
+    final t = intensity[part] ?? 0;
+    if (t <= 0) return colors.muscle;
+    if (t < 0.6) {
+      return Color.alphaBlend(
+        colors.highlight.withValues(alpha: 0.28 + t * 0.6),
+        colors.muscle,
+      );
+    }
+    // Yüksek yük: tam ton; izometrikte gerilim nabzı.
+    return Color.alphaBlend(
+      colors.highlight.withValues(alpha: 0.7 + 0.3 * pulse),
+      colors.muscle,
+    );
+  }
+
+  void _paintBody(Canvas canvas, _Skeleton s, double px, double t) {
+    final pulse = spec.isometric ? 0.5 + 0.5 * math.sin(t * math.pi) : 1.0;
+    final glowFactor = spec.isometric ? 0.45 + 0.55 * pulse : 1.0;
+    final gap = Paint()
+      ..color = colors.gap
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4 * px
+      ..strokeJoin = StrokeJoin.round;
+    final edge = Paint()
+      ..color = Color.lerp(colors.highlight, Colors.black, 0.28)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8 * px;
+    final glow = Paint()
+      ..maskFilter = ui.MaskFilter.blur(BlurStyle.normal, 6 * px);
+
+    void part(Path path, _Part? p, {bool far = false, bool skin = false}) {
+      final ti = p == null ? 0.0 : (intensity[p] ?? 0);
+      var color = skin
+          ? colors.skin
+          : (p == null ? colors.muscle : _fillFor(p, pulse));
+      if (ti >= 0.6 && !far) {
+        glow.color = colors.highlight.withValues(alpha: 0.35 * ti * glowFactor);
+        canvas.drawPath(path, glow);
+      }
+      if (far) color = Color.lerp(color, colors.gap, 0.35)!;
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(path, gap);
+      if (ti >= 0.6 && !far) canvas.drawPath(path, edge);
+    }
+
+    void paintLeg(_Leg l, {required bool far}) {
+      final foot = _unit(l.toe - l.ankle);
+      part(
+        _limbPath(l.ankle - foot * 0.022, l.toe, 0.022, 0.02, 0.014),
+        null,
+        far: far,
+        skin: true,
+      );
+      final shin = _unit(l.ankle - l.knee);
+      part(
+        _limbPath(
+          l.knee - shin * 0.01,
+          l.ankle,
+          0.035,
+          0.043,
+          0.021,
+          bias: 0.25 * spec.facing,
+        ),
+        _Part.calf,
+        far: far,
+      );
+      final thigh = _unit(l.knee - l.hip);
+      part(
+        _limbPath(l.hip - thigh * 0.02, l.knee, 0.062, 0.06, 0.037),
+        _Part.thigh,
+        far: far,
+      );
+    }
+
+    void paintArm(_Arm a, {required bool far}) {
+      final fore = _unit(a.wrist - a.elbow);
+      final upper = _unit(a.elbow - a.shoulder);
+      part(
+        _limbPath(a.elbow - fore * 0.01, a.wrist, 0.027, 0.031, 0.018),
+        _Part.forearm,
+        far: far,
+      );
+      _drawAnatomicalHand(
+        canvas,
+        wrist: a.wrist,
+        fore: fore,
+        frontView: false,
+        side: 1,
+        far: far,
+        px: px,
+      );
+      part(
+        _limbPath(a.shoulder + upper * 0.03, a.elbow, 0.033, 0.04, 0.025),
+        _Part.upperArm,
+        far: far,
+      );
+      part(
+        _limbPath(
+          a.shoulder - upper * 0.025,
+          a.shoulder + upper * 0.075,
+          0.04,
+          0.046,
+          0.028,
+        ),
+        _Part.delt,
+        far: far,
+      );
+    }
+
+    // Uzak uzuvlar (arkada)
+    paintLeg(s.farLeg, far: true);
+    paintArm(s.farArm, far: true);
+
+    // Gövde bloğu
+    final u = s.torsoDir;
+    final fr = _front(s);
+    Offset tp(double sx, double o) => s.hip + u * (sx * _L.torso) + fr * o;
+    final torso = _smoothClosed([
+      tp(-0.06, 0.03),
+      tp(0.05, 0.052),
+      tp(0.35, 0.050),
+      tp(0.55, 0.048),
+      tp(0.75, 0.064),
+      tp(0.92, 0.062),
+      tp(1.04, 0.036),
+      tp(1.07, -0.03),
+      tp(0.95, -0.062),
+      tp(0.75, -0.060),
+      tp(0.50, -0.048),
+      tp(0.30, -0.050),
+      tp(0.08, -0.062),
+      tp(-0.05, -0.042),
+    ]);
+    // Gövde içi kas bölgeleri (gövdeye kırpılır).
+    final regions = <(_Part, List<Offset>)>[
+      (
+        _Part.pec,
+        [tp(0.60, 0.006), tp(0.98, 0.006), tp(0.98, 0.09), tp(0.66, 0.09)],
+      ),
+      (
+        _Part.abs,
+        [tp(0.04, 0.006), tp(0.54, 0.006), tp(0.54, 0.09), tp(0.04, 0.09)],
+      ),
+      (
+        _Part.lats,
+        [tp(0.38, -0.006), tp(0.82, -0.006), tp(0.82, -0.09), tp(0.38, -0.09)],
+      ),
+      (
+        _Part.traps,
+        [tp(0.82, -0.006), tp(1.12, -0.006), tp(1.12, -0.09), tp(0.82, -0.09)],
+      ),
+      (
+        _Part.lowerBack,
+        [
+          tp(-0.12, -0.006),
+          tp(0.38, -0.006),
+          tp(0.38, -0.09),
+          tp(-0.12, -0.09),
+        ],
+      ),
+      if ((intensity[_Part.oblique] ?? 0) > 0)
+        (
+          _Part.oblique,
+          [
+            tp(0.10, -0.012),
+            tp(0.64, -0.012),
+            tp(0.60, 0.095),
+            tp(0.14, 0.095),
+          ],
+        ),
+    ];
+    // Işıltı (kırpılmadan, gövdenin dışına taşar).
+    for (final r in regions) {
+      final ti = intensity[r.$1] ?? 0;
+      if (ti < 0.6) continue;
+      final path = Path()..addPolygon(r.$2, true);
+      glow.color = colors.highlight.withValues(alpha: 0.35 * ti * glowFactor);
+      canvas.drawPath(Path.combine(PathOperation.intersect, path, torso), glow);
+    }
+    canvas.drawPath(torso, Paint()..color = colors.muscle);
+    canvas.save();
+    canvas.clipPath(torso);
+    for (final r in regions) {
+      final path = Path()..addPolygon(r.$2, true);
+      canvas.drawPath(path, Paint()..color = _fillFor(r.$1, pulse));
+      canvas.drawPath(path, gap);
+      if ((intensity[r.$1] ?? 0) >= 0.6) canvas.drawPath(path, edge);
+    }
+    canvas.restore();
+    canvas.drawPath(torso, gap);
+
+    // Kalça (gluteus)
+    part(
+      _limbPath(tp(0.16, -0.035), tp(-0.10, -0.03), 0.032, 0.05, 0.034),
+      _Part.glute,
+    );
+
+    // Yakın bacak
+    paintLeg(s.leg, far: false);
+
+    // Boyun ve baş
+    final hd = s.headDir;
+    part(
+      _limbPath(
+        s.shoulder - hd * 0.01,
+        s.shoulder + hd * (_L.neck + 0.02),
+        0.027,
+        0.025,
+        0.024,
+      ),
+      null,
+      skin: true,
+    );
+    part(
+      _limbPath(
+        s.headCenter - hd * _L.head,
+        s.headCenter + hd * (_L.head * 1.05),
+        0.034,
+        0.05,
+        0.038,
+        bias: 0.15 * spec.facing,
+      ),
+      null,
+      skin: true,
+    );
+
+    // Yakın kol (en önde)
+    paintArm(s.arm, far: false);
+  }
+
+  // ---------------------------------------------------------------- loads
+  void _paintLoad(Canvas canvas, _Skeleton s, double px) {
+    final fill = Paint()..color = colors.load;
+    final hub = Paint()..color = colors.gap;
+    if (spec.load == _Load.footPlate) {
+      final dir = _unit(s.leg.toe - s.leg.ankle);
+      final back = _unit(s.leg.knee - s.leg.ankle);
+      final plate = s.leg.ankle + dir * 0.03 - back * 0.03;
+      canvas.drawLine(
+        plate - dir * 0.10,
+        plate + dir * 0.10,
+        Paint()
+          ..color = colors.load
+          ..strokeWidth = 0.022
+          ..strokeCap = StrokeCap.round,
+      );
+      return;
+    }
+    final c = _loadCenter(s);
+    if (c == null) return;
+    switch (spec.load) {
+      case _Load.barbell:
+      case _Load.barbellBack:
+      case _Load.barbellFront:
+      case _Load.barbellHip:
+      case _Load.plateKnee:
+        canvas.drawCircle(c, _plate, fill);
+        canvas.drawCircle(
+          c,
+          _plate * 0.72,
+          Paint()
+            ..color = colors.gap.withValues(alpha: 0.35)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1 * px,
+        );
+        canvas.drawCircle(c, 0.014, hub);
+        break;
+      case _Load.dumbbell:
+        canvas.drawCircle(c, _bell, fill);
+        canvas.drawCircle(c, 0.009, hub);
+        break;
+      case _Load.wheel:
+        canvas.drawCircle(c, 0.045, fill);
+        canvas.drawCircle(c, 0.016, hub);
+        break;
+      case _Load.handle:
+        canvas.drawCircle(c, 0.012, fill);
+        break;
+      case _Load.none:
+      case _Load.footPlate:
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- joint
+  (Offset, Offset, Offset) _jointTriple(_Skeleton s) => switch (spec.keyJoint) {
+    _KeyJoint.elbow => (s.arm.elbow, s.arm.shoulder, s.arm.wrist),
+    _KeyJoint.shoulder => (s.shoulder, s.hip, s.arm.elbow),
+    _KeyJoint.hip => (s.hip, s.shoulder, s.leg.knee),
+    _KeyJoint.knee => (s.leg.knee, s.hip, s.leg.ankle),
+    _KeyJoint.ankle => (s.leg.ankle, s.leg.knee, s.leg.toe),
+  };
+
+  void _paintJointArc(Canvas canvas, _Skeleton s, double px) {
+    final (joint, a, b) = _jointTriple(s);
+    _drawArc(canvas, joint, a, b, px);
+  }
+
+  void _drawArc(Canvas canvas, Offset joint, Offset a, Offset b, double px) {
+    final va = a - joint;
+    final vb = b - joint;
+    if (va.distance < 1e-6 || vb.distance < 1e-6) return;
+    final angA = math.atan2(va.dy, va.dx);
+    var sweep = math.atan2(vb.dy, vb.dx) - angA;
+    while (sweep > math.pi) {
+      sweep -= 2 * math.pi;
+    }
+    while (sweep < -math.pi) {
+      sweep += 2 * math.pi;
+    }
+    final rect = Rect.fromCircle(center: joint, radius: 0.085);
+    canvas.drawArc(
+      rect,
+      angA,
+      sweep,
+      true,
+      Paint()..color = colors.highlight.withValues(alpha: 0.14),
+    );
+    canvas.drawArc(
+      rect,
+      angA,
+      sweep,
+      false,
+      Paint()
+        ..color = colors.highlight
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6 * px
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(joint, 2.2 * px, Paint()..color = colors.highlight);
+  }
+
+  /// İzometrik tutuşlarda anahtar eklem açısı (°).
+  void _paintAngleLabel(
+    Canvas canvas,
+    _Skeleton s,
+    double scale,
+    Offset offset,
+  ) {
+    final (joint, a, b) = _jointTriple(s);
+    final ua = _unit(a - joint);
+    final ub = _unit(b - joint);
+    final cosv = _dot(ua, ub).clamp(-1.0, 1.0);
+    final deg = (math.acos(cosv) * 180 / math.pi).round();
+    var bis = ua + ub;
+    bis = bis.distance < 1e-3 ? _perp(ua) : _unit(bis);
+    final anchor = (joint + bis * 0.14) * scale + offset;
+    final painter = TextPainter(
+      text: TextSpan(text: '$deg°', style: colors.labelStyle),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(
+      canvas,
+      anchor - Offset(painter.width / 2, painter.height / 2),
+    );
+    painter.dispose();
+  }
+
+  @override
+  bool shouldRepaint(covariant _FormPainter old) =>
+      old.animation != animation ||
+      old.spec != spec ||
+      old.colors != colors ||
+      old.front != front ||
+      old.grip != grip ||
+      old.topInset != topInset ||
+      old.handMode != handMode ||
+      old.variant != variant ||
+      !_sameIntensity(old.intensity, intensity);
+
+  static bool _sameIntensity(Map<_Part, double> a, Map<_Part, double> b) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      if (b[e.key] != e.value) return false;
+    }
+    return true;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tutuş & duruş (ön perspektif genişlikleri, avuç yönü)
+// ---------------------------------------------------------------------------
+
+enum _Palm {
+  over('Üstten'),
+  under('Alttan'),
+  neutral('Nötr');
+
+  const _Palm(this.label);
+  final String label;
+}
+
+/// Ön perspektifte ellerin / ayakların yanal yerleşimi. Mesafeler figür
+/// biriminde, gövde ortasından (omuz yarı genişliği [_shHalf] = 0.105).
+class _Grip {
+  const _Grip(
+    this.hx0, {
+    double? hx1,
+    this.flare = 0.06,
+    this.palm = _Palm.over,
+    this.stance = 0.085,
+    this.cableLat = 0,
+    this.fingers = _Fingers.forward,
+    this.fly,
+  }) : _hx1 = hx1;
+
+  /// Başlangıçta el yarı aralığı.
+  final double hx0;
+  final double? _hx1;
+
+  /// Dirsek bükülünce yana açılma miktarı (negatif: gövdeye yakın).
+  final double flare;
+  final _Palm palm;
+
+  /// Ayak yarı aralığı.
+  final double stance;
+
+  /// Kablo makaralarının yanal konumu (0: ortada tek makara).
+  final double cableLat;
+
+  /// Zemin itişlerinde parmak yönü.
+  final _Fingers fingers;
+
+  /// Açış (fly / raise) yörüngesi: kolun omuzdan 3B yönü Başlangıç ve
+  /// Bitiş arasında küresel enterpolasyonla (açısal) döner; dirsek açısı
+  /// sabit kalır. Doluysa ön görünümde kol bu yörüngeden çözülür.
+  final _Fly? fly;
+
+  double get hx1 => _hx1 ?? hx0;
+  double hx(double t) => hx0 + (hx1 - hx0) * t;
+
+  String get widthLabel {
+    final w = math.max(hx0, hx1 == hx0 ? hx0 : math.min(hx0, hx1));
+    if (w < 0.07) return 'Dar';
+    if (w <= 0.145) return 'Normal';
+    return 'Geniş';
+  }
+
+  String get stanceLabel {
+    if (stance < 0.06) return 'Dar';
+    if (stance <= 0.10) return 'Normal';
+    return 'Geniş';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Grip &&
+      other.hx0 == hx0 &&
+      other.hx1 == hx1 &&
+      other.flare == flare &&
+      other.palm == palm &&
+      other.stance == stance &&
+      other.cableLat == cableLat &&
+      other.fingers == fingers &&
+      other.fly == fly;
+
+  @override
+  int get hashCode =>
+      Object.hash(hx0, hx1, flare, palm, stance, cableLat, fingers, fly);
+}
+
+const double _shHalf = 0.105;
+const double _hipHalf = 0.075;
+const double _cx = 0.5;
+
+/// Hareket bazlı tutuş (varyasyon farkları burada).
+const Map<String, _Grip> _idGrips = {
+  'standard_push_up': _Grip(0.115, flare: 0.07),
+  'wide_push_up': _Grip(0.17, flare: 0.12),
+  'diamond_push_up': _Grip(0.045, flare: 0.045, fingers: _Fingers.inward),
+  'knee_push_up': _Grip(0.115, flare: 0.07),
+  'incline_push_up': _Grip(0.12, flare: 0.07),
+  'decline_push_up': _Grip(0.115, flare: 0.07),
+  'pseudo_planche_push_up': _Grip(0.10, flare: 0.01, fingers: _Fingers.back),
+  '90_degree_push_up': _Grip(0.10, flare: 0.01, fingers: _Fingers.back),
+  'standard_pull_up': _Grip(0.16, flare: 0.10),
+  'wide_grip_pull_up': _Grip(0.23, flare: 0.13),
+  'archer_pull_up': _Grip(0.25, flare: 0.10),
+  'one_arm_pull_up': _Grip(0.06, flare: 0.04, palm: _Palm.neutral),
+  'pull_up_hold_top': _Grip(0.16, flare: 0.10),
+  'chin_up': _Grip(0.10, flare: 0.015, palm: _Palm.under),
+  'chin_up_hold_top': _Grip(0.10, flare: 0.015, palm: _Palm.under),
+  'muscle_up': _Grip(0.14, flare: 0.08),
+  'towel_dead_hang': _Grip(0.14, palm: _Palm.neutral),
+  'barbell_curl': _Grip(0.13, flare: 0, palm: _Palm.under),
+  'hammer_curl': _Grip(0.17, flare: 0, palm: _Palm.neutral),
+  'incline_dumbbell_curl': _Grip(0.17, flare: 0, palm: _Palm.under),
+  'wrist_curl': _Grip(0.10, flare: 0, palm: _Palm.under),
+  'single_arm_dumbbell_row': _Grip(0.11, flare: 0.02, palm: _Palm.neutral),
+  'seated_dumbbell_shoulder_press': _Grip(0.17, flare: 0.09),
+  'incline_dumbbell_press': _Grip(0.15, flare: 0.08),
+};
+
+_Grip _gripFor(String id, _Variant v) {
+  final byId = _idGrips[id];
+  if (byId != null) return byId;
+  switch (v) {
+    case _Variant.pushUp:
+    case _Variant.inclinePushUp:
+    case _Variant.kneePushUp:
+    case _Variant.declinePushUp:
+      return const _Grip(0.115, flare: 0.07);
+    case _Variant.pseudoPlanchePushUp:
+    case _Variant.tuckPlanche:
+      return const _Grip(0.10, flare: 0.01);
+    case _Variant.pikePushUp:
+      return const _Grip(0.12, flare: 0.06);
+    case _Variant.handstandPushUp:
+      return const _Grip(0.13, flare: 0.08);
+    case _Variant.dip:
+    case _Variant.supportHold:
+    case _Variant.lSit:
+      return const _Grip(0.13, flare: 0.01, palm: _Palm.neutral);
+    case _Variant.pullUp:
+    case _Variant.pullUpHold:
+    case _Variant.hangingLegRaise:
+    case _Variant.tuckFrontLever:
+    case _Variant.frontLeverRaise:
+      return const _Grip(0.16, flare: 0.10);
+    case _Variant.muscleUp:
+      return const _Grip(0.14, flare: 0.08);
+    case _Variant.deadHang:
+      return const _Grip(0.14, palm: _Palm.neutral);
+    case _Variant.latPulldown:
+      return const _Grip(0.22, flare: 0.12, stance: 0.10);
+    case _Variant.australianRow:
+      return const _Grip(0.15, flare: 0.08);
+    case _Variant.bentRow:
+      return const _Grip(0.14, flare: 0.06);
+    case _Variant.dbRow:
+      return const _Grip(0.11, flare: 0.02, palm: _Palm.neutral);
+    case _Variant.seatedRow:
+      return const _Grip(0.04, flare: 0.05, palm: _Palm.neutral);
+    case _Variant.facePull:
+      return const _Grip(0.04, hx1: 0.20, flare: 0.12, palm: _Palm.neutral);
+    case _Variant.rearFly:
+      return const _Grip(
+        0.10,
+        hx1: 0.40,
+        flare: 0,
+        palm: _Palm.neutral,
+        fly: _Fly(
+          _V3(0.05, 0.99, 0.12),
+          _V3(0.97, 0.05, -0.22),
+          elbow: 160,
+          pole: _V3(0, 0.8, 0.5),
+        ),
+      );
+    case _Variant.uprightRow:
+      return const _Grip(0.06, flare: 0.14);
+    case _Variant.shrug:
+      return const _Grip(0.20, flare: 0, palm: _Palm.neutral);
+    case _Variant.overheadPress:
+      return const _Grip(0.14, flare: 0.08);
+    case _Variant.dbShoulderPress:
+      return const _Grip(0.17, flare: 0.09);
+    case _Variant.lateralRaise:
+      // Kollar yanlardan omuz hizasına (dirsekler hafif bükülü).
+      return const _Grip(
+        0.13,
+        hx1: 0.405,
+        flare: 0,
+        palm: _Palm.neutral,
+        fly: _Fly(
+          _V3(0.10, 0.99, 0.05),
+          _V3(0.99, -0.05, 0.10),
+          elbow: 165,
+          pole: _V3(0, 0.6, -0.8),
+        ),
+      );
+    case _Variant.benchPress:
+      return const _Grip(0.17, flare: 0.08);
+    case _Variant.inclineBenchPress:
+      return const _Grip(0.15, flare: 0.08);
+    case _Variant.machineChestPress:
+      return const _Grip(0.15, flare: 0.07, palm: _Palm.neutral);
+    case _Variant.flyHighToLow:
+      // Kollar yan-yukarı ~115° açık, dirsek ~155° sabit; tüm kol omuzdan
+      // aşağı ve içe süpürülür (addüksiyon), eller göğüs altı / karın üstü
+      // merkezinde birleşir.
+      return const _Grip(
+        0.40,
+        hx1: 0.035,
+        flare: 0,
+        palm: _Palm.neutral,
+        cableLat: 0.52,
+        fly: _Fly(_V3(0.906, -0.423, 0.15), _V3(-0.28, 0.66, 0.70)),
+      );
+    case _Variant.flyMid:
+      // Mid / dambıl / pec deck: dirsek ~150° sabit, kol omuz hizasında
+      // yataydan göğüs merkezine kapanır.
+      return const _Grip(
+        0.40,
+        hx1: 0.035,
+        flare: 0,
+        palm: _Palm.neutral,
+        cableLat: 0.55,
+        fly: _Fly(_V3(0.99, 0.10, 0.08), _V3(-0.28, 0.25, 0.93), elbow: 150),
+      );
+    case _Variant.flyLowToHigh:
+      // Yanlara ve aşağı ~40° açık → yukarı ve içe, üst göğüs / sternum
+      // hizasında birleşir (kalçaya inmez).
+      return const _Grip(
+        0.30,
+        hx1: 0.035,
+        flare: 0,
+        palm: _Palm.neutral,
+        cableLat: 0.52,
+        fly: _Fly(_V3(0.707, 0.707, 0.10), _V3(-0.28, 0.20, 0.93), elbow: 160),
+      );
+    case _Variant.squat:
+      return const _Grip(0.10, palm: _Palm.neutral, stance: 0.11);
+    case _Variant.backSquat:
+      return const _Grip(0.22, flare: 0.05, stance: 0.12);
+    case _Variant.frontSquat:
+      return const _Grip(0.12, flare: 0.06, stance: 0.11);
+    case _Variant.boxJump:
+      return const _Grip(0.13, palm: _Palm.neutral, stance: 0.09);
+    case _Variant.lunge:
+    case _Variant.bulgarianSplitSquat:
+      return const _Grip(0.16, flare: 0, palm: _Palm.neutral, stance: 0.07);
+    case _Variant.pistolSquat:
+      return const _Grip(0.10, palm: _Palm.neutral, stance: 0.05);
+    case _Variant.legPress:
+      return const _Grip(0.17, palm: _Palm.neutral, stance: 0.09);
+    case _Variant.legExtension:
+      return const _Grip(0.17, palm: _Palm.neutral, stance: 0.07);
+    case _Variant.calfRaise:
+      return const _Grip(0.16, flare: 0, palm: _Palm.neutral, stance: 0.06);
+    case _Variant.seatedCalfRaise:
+      return const _Grip(0.12, palm: _Palm.neutral, stance: 0.07);
+    case _Variant.wallSit:
+      return const _Grip(0.15, palm: _Palm.neutral, stance: 0.10);
+    case _Variant.deadlift:
+    case _Variant.romanianDeadlift:
+      return const _Grip(0.13, flare: 0.02, stance: 0.08);
+    case _Variant.backExtension:
+      return const _Grip(0.05, flare: 0.08, palm: _Palm.neutral);
+    case _Variant.hipThrust:
+      return const _Grip(0.20, flare: 0.04, stance: 0.10);
+    case _Variant.gluteBridge:
+      return const _Grip(0.16, flare: 0, palm: _Palm.neutral, stance: 0.09);
+    case _Variant.legCurl:
+      return const _Grip(0.14, palm: _Palm.neutral);
+    case _Variant.nordicCurl:
+      return const _Grip(0.06, palm: _Palm.neutral);
+    case _Variant.curl:
+      return const _Grip(0.13, flare: 0, palm: _Palm.under);
+    case _Variant.dumbbellCurl:
+      return const _Grip(0.17, flare: 0, palm: _Palm.under);
+    case _Variant.pushdown:
+      return const _Grip(0.05, flare: 0.02);
+    case _Variant.skullCrusher:
+      return const _Grip(0.06, flare: 0.02);
+    case _Variant.overheadExtension:
+      return const _Grip(0.03, flare: 0.03, palm: _Palm.neutral);
+    case _Variant.crunch:
+      return const _Grip(0.06, flare: 0.14, palm: _Palm.neutral);
+    case _Variant.cableCrunch:
+      return const _Grip(0.04, flare: 0.05, palm: _Palm.neutral);
+    case _Variant.abWheel:
+      return const _Grip(0.07, flare: 0.02);
+    case _Variant.pallofPress:
+      return const _Grip(0.0, flare: 0.04, palm: _Palm.neutral, cableLat: 0.55);
+    case _Variant.plank:
+      return const _Grip(0.09, flare: 0.0, palm: _Palm.over);
+    case _Variant.sidePlank:
+      return const _Grip(0.11, flare: 0.0);
+    case _Variant.hollowHold:
+      return const _Grip(0.10, flare: 0, palm: _Palm.neutral, stance: 0.04);
+    case _Variant.archHold:
+      return const _Grip(0.14, flare: 0, stance: 0.06);
+  }
+}
+
+/// Tutuş genişliği / dirsek açısının kritik olduğu varyasyonlar önden açılır.
+bool _defaultFront(Exercise exercise, _Variant v) {
+  final key = _normalize('${exercise.id} ${exercise.name}');
+  const keys = [
+    'wide',
+    'diamond',
+    'close grip',
+    'chin up',
+    'pull up',
+    'lat pulldown',
+    'lateral raise',
+    'front raise',
+    'fly',
+    'crossover',
+    'pec deck',
+    'face pull',
+  ];
+  // Alçak bar altında eğik gövde ve göğsün bara çekilişi yandan net görünür.
+  if (v == _Variant.australianRow ||
+      key.contains('australian') ||
+      key.contains('inverted row')) {
+    return false;
+  }
+  if (keys.any(key.contains)) return true;
+  return v == _Variant.latPulldown ||
+      v == _Variant.lateralRaise ||
+      v == _Variant.flyHighToLow ||
+      v == _Variant.flyMid ||
+      v == _Variant.flyLowToHigh ||
+      v == _Variant.facePull ||
+      // Omuz elevasyonu (shrug) ve yandan gelen kabloya karşı anti-rotasyon
+      // (pallof) önden net okunur.
+      v == _Variant.shrug ||
+      v == _Variant.pallofPress;
+}
+
+/// Bacak ağırlıklı hareketlerde gösterge ayak aralığını gösterir.
+bool _isStanceMode(_Variant v) =>
+    _specFor(v).category == _Category.squat || v == _Variant.wallSit;
+
+/// Sol üstteki kompakt tutuş & duruş göstergesi.
+class _GripIndicator extends StatelessWidget {
+  const _GripIndicator({
+    required this.grip,
+    required this.mode,
+    required this.stance,
+    required this.onBar,
+  });
+
+  final _Grip grip;
+  final _HandMode mode;
+  final bool stance;
+  final bool onBar;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = stance
+        ? 'Ayak · ${grip.stanceLabel}'
+        : '${grip.widthLabel} · ${grip.palm.label}';
+    return Semantics(
+      label: stance
+          ? 'Ayak aralığı ${grip.stanceLabel}'
+          : 'Tutuş ${grip.widthLabel}, avuç yönü ${grip.palm.label}',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
+        decoration: BoxDecoration(
+          color: AppColors.surface.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: AppColors.hairline,
+            width: AppSpace.hairline,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 72,
+              height: 16,
+              child: CustomPaint(
+                painter: _GripGlyphPainter(
+                  grip: grip,
+                  mode: mode,
+                  stance: stance,
+                  onBar: onBar,
+                  line: onBar ? AppColors.textMuted : AppColors.hairlineStrong,
+                  tick: AppColors.textMuted,
+                  mark: AppColors.textHigh,
+                  gap: AppColors.surface,
+                ),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              style: AppText.caption.copyWith(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMid,
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Göstergedeki mini el ikonları: tuvaldeki el formlarıyla aynı tutuş dili
+/// (zeminde parmak yönü, barda boğum / parmak ucu / başparmak).
+class _GripGlyphPainter extends CustomPainter {
+  const _GripGlyphPainter({
+    required this.grip,
+    required this.mode,
+    required this.stance,
+    required this.onBar,
+    required this.line,
+    required this.tick,
+    required this.mark,
+    required this.gap,
+  });
+
+  final _Grip grip;
+  final _HandMode mode;
+  final bool stance;
+  final bool onBar;
+  final Color line;
+  final Color tick;
+  final Color mark;
+  final Color gap;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    // 0.30 birim yanal mesafe = yarım genişlik.
+    final kx = (size.width / 2 - 6) / 0.30;
+    final fill = Paint()..color = mark;
+    final cut = Paint()
+      ..color = gap
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round;
+    final markLine = Paint()
+      ..color = mark
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    final tickPaint = Paint()
+      ..color = tick
+      ..strokeWidth = 1;
+
+    void baseLine(double y, double w) => canvas.drawLine(
+      Offset(0, y),
+      Offset(size.width, y),
+      Paint()
+        ..color = line
+        ..strokeWidth = w
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (stance) {
+      final y = size.height - 2;
+      baseLine(y, 1);
+      final ref = _hipHalf * kx;
+      for (final x in [cx - ref, cx + ref]) {
+        canvas.drawLine(Offset(x, y - 2), Offset(x, y - 4), tickPaint);
+      }
+      final hx = grip.stance.clamp(0.0, 0.29) * kx;
+      for (final x in [cx - hx, cx + hx]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(x, y - 4), width: 5, height: 7),
+            const Radius.circular(2.5),
+          ),
+          fill,
+        );
+      }
+      return;
+    }
+
+    final hx = grip.hx0.clamp(0.0, 0.29) * kx;
+    final ref = _shHalf * kx;
+
+    if (mode == _HandMode.floor) {
+      // Zemin: avuç tabanı çizgide, parmak çizgileri yönü gösterir.
+      final y = size.height - 2;
+      baseLine(y, 1);
+      for (final x in [cx - ref, cx + ref]) {
+        canvas.drawLine(Offset(x, y - 2), Offset(x, y - 4), tickPaint);
+      }
+      final inward = grip.fingers == _Fingers.inward;
+      final hands = inward ? [cx - 4.5, cx + 4.5] : [cx - hx, cx + hx];
+      for (var i = 0; i < 2; i++) {
+        final x = hands[i];
+        final k = i == 0 ? -1.0 : 1.0;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: Offset(x, y - 3), width: 6, height: 5),
+            const Radius.circular(1.5),
+          ),
+          fill,
+        );
+        for (var f = 0; f < 3; f++) {
+          switch (grip.fingers) {
+            case _Fingers.forward:
+              final fx = x - 2 + f * 2;
+              canvas.drawLine(Offset(fx, y - 5), Offset(fx, y - 9), markLine);
+              break;
+            case _Fingers.back:
+              final fy = y - 1.5 - f * 1.8;
+              canvas.drawLine(
+                Offset(x + k * 3, fy),
+                Offset(x + k * 6.5, fy),
+                markLine,
+              );
+              break;
+            case _Fingers.inward:
+              final fx = x - k * 2 + f * k * 1.6;
+              canvas.drawLine(
+                Offset(fx, y - 5),
+                Offset(cx - k * 0.4, y - 10 + f * 1.6),
+                markLine,
+              );
+              break;
+          }
+        }
+      }
+      return;
+    }
+
+    // Bar / kavrama / serbest
+    final barY = 5.0;
+    if (mode == _HandMode.bar ||
+        (mode == _HandMode.grip && grip.palm != _Palm.neutral)) {
+      baseLine(barY, mode == _HandMode.bar ? 2 : 1.4);
+    }
+    for (final x in [cx - ref, cx + ref]) {
+      canvas.drawLine(Offset(x, 1), Offset(x, 2.5), tickPaint);
+    }
+    for (var i = 0; i < 2; i++) {
+      final x = i == 0 ? cx - hx : cx + hx;
+      final k = i == 0 ? -1.0 : 1.0;
+      if (grip.palm == _Palm.neutral) {
+        // Nötr: dikey yumruk, başparmak üstte.
+        final r = Rect.fromCenter(
+          center: Offset(x, barY + 3),
+          width: 4.5,
+          height: 9,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(r, const Radius.circular(2)),
+          fill,
+        );
+        canvas.drawLine(
+          Offset(x - 2.5, r.top - 0.6),
+          Offset(x + 2.5, r.top - 0.6),
+          markLine,
+        );
+        continue;
+      }
+      final r = Rect.fromCenter(
+        center: Offset(x, barY + 2.5),
+        width: 7,
+        height: 7.5,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, const Radius.circular(2)),
+        fill,
+      );
+      if (grip.palm == _Palm.over) {
+        // Üstten: boğumlar üst kenarda.
+        for (var f = 0; f < 3; f++) {
+          final fx = r.left + 1.6 + f * 1.9;
+          canvas.drawLine(
+            Offset(fx, r.top + 1.6),
+            Offset(fx, r.top + 1.7),
+            cut..strokeWidth = 1.3,
+          );
+        }
+      } else {
+        // Alttan: kıvrık parmak uçları alt kenarda + dış yandan başparmak.
+        canvas.drawLine(
+          Offset(r.left + 1.2, r.bottom - 1.8),
+          Offset(r.right - 1.2, r.bottom - 1.8),
+          cut..strokeWidth = 1,
+        );
+        canvas.drawLine(
+          Offset(x + k * 3.6, r.bottom - 2),
+          Offset(x + k * 5.2, r.top - 1.2),
+          markLine,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GripGlyphPainter old) =>
+      old.grip != grip ||
+      old.mode != mode ||
+      old.stance != stance ||
+      old.onBar != onBar ||
+      old.line != line ||
+      old.tick != tick ||
+      old.mark != mark ||
+      old.gap != gap;
+}
+
+// ---------------------------------------------------------------------------
+// Ön perspektif (frontal) çizim
+// ---------------------------------------------------------------------------
+
+typedef _FrontArm = ({Offset sh, Offset el, Offset wr, double depth});
+typedef _FrontLeg = ({
+  Offset hip,
+  Offset kn,
+  Offset an,
+  Offset toe,
+  double thighDepth,
+  double calfDepth,
+});
+
+/// Yan iskeletin ön düzleme izdüşümü: dikey konumlar yan görünümle aynı,
+/// yanal konumlar tutuş / duruş tablosundan; yan görünümün yatay ekseni
+/// derinliktir (kamera +x yönünden, sporcunun önünden bakar).
+class _FrontRig {
+  _FrontRig._({
+    required this.arms,
+    required this.legs,
+    required this.top,
+    required this.bottom,
+    required this.headC,
+    required this.torsoDepth,
+    required this.headDepth,
+    required this.sgn,
+    required this.arms3,
+    required this.legs3,
+  });
+
+  /// Ön görünüm 3B çözülür (yanal x, dikey y, derinlik z = yan görünümün
+  /// yatay ekseni) ve ön düzleme izdüşürülür. Kol / bacak kemik boyları 3B'de
+  /// her karede sabittir; dirsek ve diz kutup vektörüyle (bükülme yönü)
+  /// konumlanır, iç açılar anatomik sınırlar içinde kalır.
+  factory _FrontRig.from(_Skeleton s, _Grip grip, double t, _Variant variant) {
+    final hx = grip.hx(t);
+    Offset proj(_V3 v) => Offset(_cx + v.x, v.y);
+    final category = _specFor(variant).category;
+    // Göğse kapanan itişlerde eller boyun / yüz bölgesine çıkmaz.
+    final guardFace =
+        category == _Category.horizontalPush || category == _Category.dips;
+
+    final torsoDepth = (s.hip.dx + s.shoulder.dx) / 2;
+    final arms = <_FrontArm>[];
+    final arms3 = <(_V3, _V3, _V3)>[];
+    for (final k in const [1, -1]) {
+      final kd = k.toDouble();
+      final a = (k < 0 && s.farArmFree)
+          ? _Arm(
+              s.farArm.shoulder - _depth,
+              s.farArm.elbow - _depth,
+              s.farArm.wrist - _depth,
+            )
+          : s.arm;
+      final sh3 = _V3(kd * _shHalf, s.shoulder.dy, s.shoulder.dx);
+      final fly = grip.fly;
+      _V3 target;
+      _V3 pole;
+      if (fly != null) {
+        // Açış: kol yönü omuz ekseninde açısal (küresel) enterpole edilir,
+        // dirsek açısı sabit → el–omuz mesafesi sabit.
+        final dir = _slerp(fly.d0.mirror(kd), fly.d1.mirror(kd), t);
+        target = sh3 + dir * _minReach(_L.upperArm, _L.forearm, fly.elbow);
+        pole = fly.pole.mirror(kd);
+      } else {
+        target = _V3(kd * hx, a.wrist.dy, a.wrist.dx);
+        if (guardFace && target.y < sh3.y + 0.045 && target.x.abs() < 0.10) {
+          target = _V3(target.x, sh3.y + 0.045, target.z);
+        }
+        pole = _armPole(variant, category, grip, kd, a);
+      }
+      final (el3, wr3) = _limb3(
+        sh3,
+        target,
+        _L.upperArm,
+        _L.forearm,
+        pole,
+        minInner: _Joint.elbowMin,
+      );
+      arms3.add((sh3, el3, wr3));
+      // Gövde arkada, kollar önde; yalnızca el gövdenin belirgin arkasına
+      // geçtiğinde (ör. bar ensede) kol gövdenin arkasında kalır.
+      final behind = wr3.z < s.shoulder.dx - 0.06;
+      final projected = (sh3.z + wr3.z) / 2 + 0.02;
+      arms.add((
+        sh: proj(sh3),
+        el: proj(el3),
+        wr: proj(wr3),
+        depth: fly != null
+            ? torsoDepth + 0.05
+            : (behind ? projected : math.max(projected, torsoDepth + 0.01)),
+      ));
+    }
+
+    final legs = <_FrontLeg>[];
+    final legs3 = <(_V3, _V3, _V3)>[];
+    for (final k in const [1, -1]) {
+      final kd = k.toDouble();
+      final l = (k < 0 && s.farLegFree)
+          ? _Leg(
+              s.farLeg.hip - _depth,
+              s.farLeg.knee - _depth,
+              s.farLeg.ankle - _depth,
+              s.farLeg.toe - _depth,
+            )
+          : s.leg;
+      final hip3 = _V3(kd * _hipHalf, l.hip.dy, l.hip.dx);
+      final target = _V3(kd * grip.stance, l.ankle.dy, l.ankle.dx);
+      // Diz, yan görünümdeki anatomik bükülme yönünü korur (+ hafif dışa).
+      final mid = Offset.lerp(l.hip, l.ankle, 0.5)!;
+      final e = l.knee - mid;
+      final (kn3, an3) = _limb3(
+        hip3,
+        target,
+        _L.thigh,
+        _L.shin,
+        _V3(kd * 0.12, e.dy, e.dx),
+        minInner: _Joint.kneeMin,
+      );
+      legs3.add((hip3, kn3, an3));
+      legs.add((
+        hip: proj(hip3),
+        kn: proj(kn3),
+        an: proj(an3),
+        toe: Offset(_cx + an3.x + kd * 0.012, math.max(l.toe.dy, an3.y + 0.02)),
+        thighDepth: (hip3.z + kn3.z) / 2 - 0.001,
+        calfDepth: (kn3.z + an3.z) / 2 - 0.001,
+      ));
+    }
+
+    final ys = s.shoulder.dy;
+    final yh = s.hip.dy;
+    final sgn = ys <= yh ? 1.0 : -1.0;
+    final e = 0.055 * s.torsoDir.dx.abs();
+    var top = ys - sgn * e;
+    var bottom = yh + sgn * e;
+    if ((bottom - top).abs() < 0.08) {
+      final mid = (top + bottom) / 2;
+      top = mid - sgn * 0.04;
+      bottom = mid + sgn * 0.04;
+    }
+    return _FrontRig._(
+      arms: arms,
+      legs: legs,
+      top: top,
+      bottom: bottom,
+      headC: Offset(_cx, s.headCenter.dy),
+      torsoDepth: torsoDepth,
+      headDepth: s.headCenter.dx,
+      sgn: sgn,
+      arms3: arms3,
+      legs3: legs3,
+    );
+  }
+
+  /// 3B eklem noktaları (yanal, dikey, derinlik): kemik boyu denetimi için.
+  final List<(_V3, _V3, _V3)> arms3;
+  final List<(_V3, _V3, _V3)> legs3;
+
+  final List<_FrontArm> arms;
+  final List<_FrontLeg> legs;
+
+  /// Gövdenin omuz ve kalça kenarı (ters pozlarda top > bottom olabilir).
+  final double top;
+  final double bottom;
+  final Offset headC;
+  final double torsoDepth;
+  final double headDepth;
+  final double sgn;
+
+  double get shoulderY => top;
+
+  /// Gövde yerel koordinatı: v ∈ [-1, 1] yanal, u ∈ [0, 1] omuz→kalça.
+  Offset tl(double v, double u) {
+    final y = top + (bottom - top) * u;
+    final half = u < 0.6
+        ? 0.118 + (0.078 - 0.118) * (u / 0.6)
+        : 0.078 + (0.088 - 0.078) * ((u - 0.6) / 0.4);
+    return Offset(_cx + v * half, y);
+  }
+
+  Iterable<Offset> get points sync* {
+    for (final a in arms) {
+      yield a.sh;
+      yield a.el;
+      yield a.wr;
+    }
+    for (final l in legs) {
+      yield l.hip;
+      yield l.kn;
+      yield l.an;
+      yield l.toe;
+    }
+    yield tl(-1.1, 0);
+    yield tl(1.1, 1);
+    yield headC + const Offset(0.06, 0.07);
+    yield headC - const Offset(0.06, 0.07);
+  }
+}
+
+extension _FrontView on _FormPainter {
+  Rect _frontBounds() {
+    var minX = double.infinity, minY = double.infinity;
+    var maxX = -double.infinity, maxY = -double.infinity;
+    void add(Offset o) {
+      minX = math.min(minX, o.dx);
+      minY = math.min(minY, o.dy);
+      maxX = math.max(maxX, o.dx);
+      maxY = math.max(maxY, o.dy);
+    }
+
+    for (var i = 0; i <= 6; i++) {
+      final t = spec.isometric ? 1.0 : i / 6;
+      final s = _Skeleton.from(
+        _Pose.lerp(spec.start, spec.end, t),
+        spec.facing,
+      );
+      final rig = _FrontRig.from(s, grip, t, variant);
+      rig.points.forEach(add);
+      if (_isBarbell) {
+        for (final y in _barbellYs(s, rig)) {
+          add(Offset(_cx - 0.42, y - 0.09));
+          add(Offset(_cx + 0.42, y + 0.09));
+        }
+      }
+    }
+    for (final p in spec.props) {
+      switch (p.kind) {
+        case _PropKind.bar:
+          add(Offset(_cx - 0.38, p.a.dy - 0.12));
+          add(Offset(_cx + 0.38, p.a.dy));
+          break;
+        case _PropKind.bench:
+          add(Offset(_cx - 0.13, math.min(p.a.dy, p.b.dy)));
+          break;
+        case _PropKind.box:
+          add(Offset(_cx - 0.24, p.a.dy));
+          add(Offset(_cx + 0.24, p.b.dy));
+          break;
+        case _PropKind.parallelBars:
+          add(Offset(_cx, p.b.dy));
+          break;
+        case _PropKind.wall:
+        case _PropKind.pad:
+          break;
+      }
+    }
+    final cable = spec.cable;
+    if (cable != null) {
+      add(Offset(_cx - grip.cableLat - 0.02, cable.dy));
+      add(Offset(_cx + grip.cableLat + 0.02, cable.dy));
+    }
+    if (spec.floor) add(Offset(minX, _floorY));
+    // Ön görünüm daha dar; yanlarda nefes payı bırak.
+    final r = Rect.fromLTRB(minX, minY, maxX, maxY).inflate(_FormPainter._pad);
+    final minW = r.height * 0.9;
+    return r.width >= minW
+        ? r
+        : Rect.fromCenter(center: r.center, width: minW, height: r.height);
+  }
+
+  bool get _isBarbell =>
+      spec.load == _Load.barbell ||
+      spec.load == _Load.barbellBack ||
+      spec.load == _Load.barbellFront ||
+      spec.load == _Load.barbellHip;
+
+  List<double> _barbellYs(_Skeleton s, _FrontRig rig) {
+    switch (spec.load) {
+      case _Load.barbell:
+        return [(rig.arms[0].wr.dy + rig.arms[1].wr.dy) / 2];
+      case _Load.barbellBack:
+      case _Load.barbellFront:
+        return [rig.top + 0.005 * rig.sgn];
+      case _Load.barbellHip:
+        return [s.hip.dy - 0.03];
+      default:
+        return const [];
+    }
+  }
+
+  void _paintFrontScene(
+    Canvas canvas,
+    _Skeleton s,
+    double px,
+    double t,
+    double pulseT,
+  ) {
+    final rig = _FrontRig.from(s, grip, t, variant);
+    final pulse = spec.isometric ? 0.5 + 0.5 * math.sin(pulseT * math.pi) : 1.0;
+    final glowFactor = spec.isometric ? 0.45 + 0.55 * pulse : 1.0;
+    final gap = Paint()
+      ..color = colors.gap
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4 * px
+      ..strokeJoin = StrokeJoin.round;
+    final edge = Paint()
+      ..color = Color.lerp(colors.highlight, Colors.black, 0.28)!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8 * px;
+    final glow = Paint()
+      ..maskFilter = ui.MaskFilter.blur(BlurStyle.normal, 6 * px);
+    Paint line(double w, [Color? c]) => Paint()
+      ..color = c ?? colors.prop
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * px
+      ..strokeCap = StrokeCap.round;
+
+    void part(Path path, _Part? p, {bool skin = false}) {
+      final ti = p == null ? 0.0 : (intensity[p] ?? 0);
+      final color = skin
+          ? colors.skin
+          : (p == null ? colors.muscle : _fillFor(p, pulse));
+      if (ti >= 0.6) {
+        glow.color = colors.highlight.withValues(alpha: 0.35 * ti * glowFactor);
+        canvas.drawPath(path, glow);
+      }
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(path, gap);
+      if (ti >= 0.6) canvas.drawPath(path, edge);
+    }
+
+    // ---- Arka plan ekipman
+    for (final p in spec.props) {
+      switch (p.kind) {
+        case _PropKind.bench:
+          final y0 = math.min(p.a.dy, p.b.dy);
+          final y1 = math.max(p.a.dy, p.b.dy) + p.w;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTRB(_cx - 0.13, y0, _cx + 0.13, y1),
+              const Radius.circular(0.01),
+            ),
+            Paint()..color = colors.prop,
+          );
+          for (final x in [_cx - 0.10, _cx + 0.10]) {
+            if (y1 < _floorY) {
+              canvas.drawLine(Offset(x, y1), Offset(x, _floorY), line(2.5));
+            }
+          }
+          break;
+        case _PropKind.box:
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTRB(_cx - 0.24, p.a.dy, _cx + 0.24, p.b.dy),
+              const Radius.circular(0.012),
+            ),
+            line(2),
+          );
+          break;
+        case _PropKind.parallelBars:
+          final y = p.a.dy + 0.016;
+          final hx = grip.hx(t);
+          for (final k in const [-1, 1]) {
+            final x = _cx + k * hx;
+            canvas.drawLine(Offset(x, y), Offset(x, p.b.dy), line(2.5));
+          }
+          break;
+        case _PropKind.bar:
+          final y = p.a.dy;
+          canvas.drawLine(
+            Offset(_cx - 0.38, y),
+            Offset(_cx + 0.38, y),
+            line(4, colors.load),
+          );
+          for (final k in const [-1, 1]) {
+            canvas.drawLine(
+              Offset(_cx + k * 0.36, y),
+              Offset(_cx + k * 0.36, y - 0.12),
+              line(1.5),
+            );
+          }
+          break;
+        case _PropKind.wall:
+        case _PropKind.pad:
+          break;
+      }
+    }
+    final cable = spec.cable;
+    if (cable != null) {
+      for (var i = 0; i < 2; i++) {
+        final k = i == 0 ? 1 : -1;
+        final anchor = Offset(_cx + k * grip.cableLat, cable.dy);
+        canvas.drawLine(anchor, rig.arms[i].wr, line(1.2));
+        canvas.drawCircle(anchor, 0.018, Paint()..color = colors.prop);
+        canvas.drawCircle(anchor, 0.007, Paint()..color = colors.gap);
+      }
+    }
+    if (spec.load == _Load.barbellBack) {
+      _paintFrontBarbell(canvas, _barbellYs(s, rig).first, px);
+    }
+
+    // ---- Derinlik sıralı gövde parçaları (uzak → yakın)
+    final items = <(double, void Function())>[];
+
+    for (var i = 0; i < 2; i++) {
+      final l = rig.legs[i];
+      items.add((
+        l.thighDepth,
+        () {
+          final dir = _unit(l.kn - l.hip);
+          part(
+            _limbPath(l.hip - dir * 0.02, l.kn, 0.06, 0.058, 0.037),
+            _Part.thigh,
+          );
+        },
+      ));
+      items.add((
+        l.calfDepth,
+        () {
+          final dir = _unit(l.an - l.kn);
+          part(
+            _limbPath(l.kn - dir * 0.01, l.an, 0.035, 0.041, 0.021),
+            _Part.calf,
+          );
+          part(_limbPath(l.an, l.toe, 0.022, 0.021, 0.016), null, skin: true);
+        },
+      ));
+    }
+
+    items.add((
+      rig.torsoDepth,
+      () {
+        final sg = rig.sgn;
+        final top = rig.top;
+        // Trapez (boyun–omuz arası)
+        part(
+          _smoothClosed([
+            Offset(_cx - 0.03, top - sg * 0.04),
+            Offset(_cx + 0.03, top - sg * 0.04),
+            Offset(_cx + 0.10, top + sg * 0.008),
+            Offset(_cx - 0.10, top + sg * 0.008),
+          ]),
+          _Part.traps,
+        );
+        final torso = _smoothClosed([
+          rig.tl(-0.92, -0.01),
+          rig.tl(0.92, -0.01),
+          rig.tl(1.0, 0.18),
+          rig.tl(1.0, 0.6),
+          rig.tl(1.0, 1.0),
+          rig.tl(-1.0, 1.0),
+          rig.tl(-1.0, 0.6),
+          rig.tl(-1.0, 0.18),
+        ]);
+        final regions = <(_Part, List<Offset>)>[
+          for (final k in const [-1.0, 1.0]) ...[
+            (
+              _Part.pec,
+              [
+                rig.tl(k * 0.05, 0.02),
+                rig.tl(k * 1.0, 0.02),
+                rig.tl(k * 1.0, 0.30),
+                rig.tl(k * 0.6, 0.40),
+                rig.tl(k * 0.05, 0.38),
+              ],
+            ),
+            (
+              _Part.lats,
+              [
+                rig.tl(k * 0.74, 0.30),
+                rig.tl(k * 1.1, 0.22),
+                rig.tl(k * 1.1, 0.68),
+                rig.tl(k * 0.80, 0.62),
+              ],
+            ),
+          ],
+          (
+            _Part.abs,
+            [
+              rig.tl(-0.42, 0.44),
+              rig.tl(0.42, 0.44),
+              rig.tl(0.42, 0.98),
+              rig.tl(-0.42, 0.98),
+            ],
+          ),
+        ];
+        for (final r in regions) {
+          final ti = intensity[r.$1] ?? 0;
+          if (ti < 0.6) continue;
+          glow.color = colors.highlight.withValues(
+            alpha: 0.35 * ti * glowFactor,
+          );
+          canvas.drawPath(
+            Path.combine(
+              PathOperation.intersect,
+              Path()..addPolygon(r.$2, true),
+              torso,
+            ),
+            glow,
+          );
+        }
+        canvas.drawPath(torso, Paint()..color = colors.muscle);
+        canvas.save();
+        canvas.clipPath(torso);
+        for (final r in regions) {
+          final path = Path()..addPolygon(r.$2, true);
+          canvas.drawPath(path, Paint()..color = _fillFor(r.$1, pulse));
+          canvas.drawPath(path, gap);
+          if ((intensity[r.$1] ?? 0) >= 0.6) canvas.drawPath(path, edge);
+        }
+        canvas.restore();
+        canvas.drawPath(torso, gap);
+      },
+    ));
+
+    items.add((
+      rig.headDepth,
+      () {
+        final hc = rig.headC;
+        final neckBase = Offset(_cx, rig.top);
+        part(
+          _limbPath(
+            neckBase,
+            Offset.lerp(neckBase, hc, 0.7)!,
+            0.028,
+            0.026,
+            0.026,
+          ),
+          null,
+          skin: true,
+        );
+        part(
+          _limbPath(
+            hc - Offset(0, 0.058 * rig.sgn),
+            hc + Offset(0, 0.06 * rig.sgn),
+            0.036,
+            0.05,
+            0.04,
+          ),
+          null,
+          skin: true,
+        );
+      },
+    ));
+
+    for (var i = 0; i < 2; i++) {
+      final a = rig.arms[i];
+      items.add((
+        a.depth,
+        () {
+          final upper = _unit(a.el - a.sh);
+          final fore = _unit(a.wr - a.el);
+          part(
+            _limbPath(a.el - fore * 0.01, a.wr, 0.027, 0.031, 0.018),
+            _Part.forearm,
+          );
+          _drawAnatomicalHand(
+            canvas,
+            wrist: a.wr,
+            fore: fore,
+            frontView: true,
+            side: i == 0 ? 1 : -1,
+            far: false,
+            px: px,
+          );
+          part(
+            _limbPath(a.sh + upper * 0.03, a.el, 0.033, 0.04, 0.025),
+            _Part.upperArm,
+          );
+          // Deltoid: omuz merkezinden üst kolun %45'ine uzanan, üst kol
+          // açısına hizalı, gövdeyle yumuşak birleşen sivrilen kapsül.
+          // Başlangıç ucu omuz merkezinin içinde kalır; kol gövde önüne
+          // kapandığında dışa taşmaz.
+          final deltEnd = a.sh + (a.el - a.sh) * 0.45;
+          part(
+            _limbPath(a.sh + upper * 0.012, deltEnd, 0.03, 0.04, 0.024),
+            _Part.delt,
+          );
+        },
+      ));
+    }
+
+    items.sort((a, b) => a.$1.compareTo(b.$1));
+    for (final it in items) {
+      it.$2();
+    }
+
+    // ---- Ön plan yük / ekipman
+    if (spec.load == _Load.barbell ||
+        spec.load == _Load.barbellFront ||
+        spec.load == _Load.barbellHip) {
+      _paintFrontBarbell(canvas, _barbellYs(s, rig).first, px);
+    }
+    // Kavrayan el bar / tutamağın önünde kalır (başparmak kilidi görünsün).
+    if (spec.load == _Load.barbell) {
+      for (var i = 0; i < 2; i++) {
+        final a = rig.arms[i];
+        _drawAnatomicalHand(
+          canvas,
+          wrist: a.wr,
+          fore: _unit(a.wr - a.el),
+          frontView: true,
+          side: i == 0 ? 1 : -1,
+          far: false,
+          px: px,
+        );
+      }
+    }
+    final fill = Paint()..color = colors.load;
+    switch (spec.load) {
+      case _Load.dumbbell:
+        for (final a in rig.arms) {
+          final c = a.wr + _unit(a.wr - a.el) * 0.015;
+          if (grip.palm == _Palm.neutral) {
+            canvas.drawCircle(c, 0.03, fill);
+            canvas.drawCircle(c, 0.009, Paint()..color = colors.gap);
+          } else {
+            canvas.drawLine(
+              c - const Offset(0.045, 0),
+              c + const Offset(0.045, 0),
+              line(3, colors.load),
+            );
+            for (final k in const [-1.0, 1.0]) {
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromCenter(
+                    center: c + Offset(k * 0.045, 0),
+                    width: 0.018,
+                    height: 0.055,
+                  ),
+                  const Radius.circular(0.005),
+                ),
+                fill,
+              );
+            }
+          }
+        }
+        break;
+      case _Load.handle:
+        final w0 = rig.arms[0].wr;
+        final w1 = rig.arms[1].wr;
+        if ((w0 - w1).distance < 0.16) {
+          canvas.drawLine(w0, w1, line(3, colors.load));
+        }
+        for (final a in rig.arms) {
+          canvas.drawCircle(a.wr, 0.012, fill);
+        }
+        break;
+      case _Load.wheel:
+        final c = Offset(_cx, _floorY - 0.045);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: 0.05, height: 0.09),
+            const Radius.circular(0.02),
+          ),
+          fill,
+        );
+        canvas.drawLine(
+          c - const Offset(0.09, 0),
+          c + const Offset(0.09, 0),
+          line(2.5, colors.load),
+        );
+        break;
+      case _Load.footPlate:
+        final y = (rig.legs[0].an.dy + rig.legs[1].an.dy) / 2 - 0.03;
+        canvas.drawLine(
+          Offset(_cx - 0.22, y),
+          Offset(_cx + 0.22, y),
+          Paint()
+            ..color = colors.load
+            ..strokeWidth = 0.022
+            ..strokeCap = StrokeCap.round,
+        );
+        break;
+      case _Load.none:
+      case _Load.barbell:
+      case _Load.barbellBack:
+      case _Load.barbellFront:
+      case _Load.barbellHip:
+      case _Load.plateKnee:
+        break;
+    }
+    for (final p in spec.props) {
+      if (p.kind == _PropKind.parallelBars) {
+        final hx = grip.hx(t);
+        for (final k in const [-1, 1]) {
+          canvas.drawCircle(
+            Offset(_cx + k * hx, p.a.dy + 0.016),
+            0.016,
+            Paint()..color = colors.load,
+          );
+        }
+      }
+    }
+
+    // ---- Anahtar eklem yayı (dirsek / omuz ön düzlemde anlamlı)
+    final a = rig.arms[0];
+    final triple = switch (spec.keyJoint) {
+      _KeyJoint.elbow => (a.el, a.sh, a.wr),
+      _KeyJoint.shoulder => (a.sh, a.sh + const Offset(0, 0.2), a.el),
+      _ => null,
+    };
+    if (triple != null) _drawArc(canvas, triple.$1, triple.$2, triple.$3, px);
+  }
+
+  void _paintFrontBarbell(Canvas canvas, double y, double px) {
+    final fill = Paint()..color = colors.load;
+    canvas.drawLine(
+      Offset(_cx - 0.42, y),
+      Offset(_cx + 0.42, y),
+      Paint()
+        ..color = colors.load
+        ..strokeWidth = 3 * px
+        ..strokeCap = StrokeCap.round,
+    );
+    for (final k in const [-1.0, 1.0]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(_cx + k * 0.37, y),
+            width: 0.035,
+            height: 0.17,
+          ),
+          const Radius.circular(0.008),
+        ),
+        fill,
+      );
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Anatomik el & tutuş
+// ---------------------------------------------------------------------------
+
+/// Elin hareketteki görevi.
+enum _HandMode {
+  /// Zemine / platforma basan avuç (şınav, plank).
+  floor,
+
+  /// Barı saran kavrama (barfiks, chin-up, muscle-up, pulldown).
+  bar,
+
+  /// Ağırlığı / tutamağı / paralel barı çevreleyen başparmak kilitli el.
+  grip,
+
+  /// Serbest, hafif yumruk.
+  free,
+}
+
+/// Zemin itişlerinde parmakların yönü.
+enum _Fingers {
+  /// İleri (standart şınav).
+  forward,
+
+  /// Geriye / dışa dönük (pseudo planche).
+  back,
+
+  /// Merkeze dönük, iki el elmas oluşturur (diamond).
+  inward,
+}
+
+_HandMode _handModeFor(_Variant v) {
+  switch (v) {
+    case _Variant.pushUp:
+    case _Variant.inclinePushUp:
+    case _Variant.kneePushUp:
+    case _Variant.declinePushUp:
+    case _Variant.pseudoPlanchePushUp:
+    case _Variant.pikePushUp:
+    case _Variant.handstandPushUp:
+    case _Variant.plank:
+    case _Variant.sidePlank:
+    case _Variant.tuckPlanche:
+    case _Variant.gluteBridge:
+      return _HandMode.floor;
+    case _Variant.pullUp:
+    case _Variant.muscleUp:
+    case _Variant.pullUpHold:
+    case _Variant.hangingLegRaise:
+    case _Variant.tuckFrontLever:
+    case _Variant.frontLeverRaise:
+    case _Variant.deadHang:
+    case _Variant.australianRow:
+    case _Variant.latPulldown:
+      return _HandMode.bar;
+    case _Variant.squat:
+    case _Variant.boxJump:
+    case _Variant.lunge:
+    case _Variant.bulgarianSplitSquat:
+    case _Variant.pistolSquat:
+    case _Variant.calfRaise:
+    case _Variant.wallSit:
+    case _Variant.crunch:
+    case _Variant.hollowHold:
+    case _Variant.archHold:
+    case _Variant.backExtension:
+    case _Variant.nordicCurl:
+      return _HandMode.free;
+    default:
+      return _HandMode.grip;
+  }
+}
+
+extension _Hands on _FormPainter {
+  /// Hareket tipine ve tutuş yönüne göre şekillenen el / bilek çizimi.
+  /// [fore]: önkol yönü (dirsek → bilek, birim), [side]: ön görünümde
+  /// ekran tarafı (+1 sağ, -1 sol).
+  void _drawAnatomicalHand(
+    Canvas canvas, {
+    required Offset wrist,
+    required Offset fore,
+    required bool frontView,
+    required int side,
+    required bool far,
+    required double px,
+  }) {
+    // El figür ölçeğinde küçük kalır; okunurluk için ~1.4x büyütülür.
+    // Zemin elinde ölçek, avuç tabanının zemine oturduğu noktadan yapılır.
+    const hs = 1.4;
+    final anchor = handMode == _HandMode.floor
+        ? Offset(wrist.dx, wrist.dy + 0.010)
+        : wrist;
+    canvas.save();
+    canvas.translate(anchor.dx, anchor.dy);
+    canvas.scale(hs);
+    canvas.translate(-anchor.dx, -anchor.dy);
+    _drawHandShape(
+      canvas,
+      wrist: wrist,
+      fore: fore,
+      frontView: frontView,
+      side: side,
+      far: far,
+      px: px / hs,
+      centerX: wrist.dx + (_cx - wrist.dx) / hs,
+    );
+    canvas.restore();
+  }
+
+  void _drawHandShape(
+    Canvas canvas, {
+    required Offset wrist,
+    required Offset fore,
+    required bool frontView,
+    required int side,
+    required bool far,
+    required double px,
+    required double centerX,
+  }) {
+    final base = Color.lerp(colors.skin, colors.load, 0.22)!;
+    final skin = far ? Color.lerp(base, colors.gap, 0.35)! : base;
+    final palmC = Color.lerp(skin, colors.gap, 0.38)!;
+    final shade = Color.lerp(skin, colors.load, 0.55)!;
+    final gap = Paint()
+      ..color = colors.gap
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9 * px
+      ..strokeJoin = StrokeJoin.round;
+    void blob(Path p, Color c) {
+      canvas.drawPath(p, Paint()..color = c);
+      canvas.drawPath(p, gap);
+    }
+
+    void dot(Offset c, double r, Color col) {
+      canvas.drawCircle(c, r, Paint()..color = col);
+      canvas.drawCircle(c, r, gap);
+    }
+
+    Path rrect(Rect r, double radius) =>
+        Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(radius)));
+
+    final palm = grip.palm;
+    final k = side.toDouble();
+
+    if (!frontView) {
+      switch (handMode) {
+        case _HandMode.floor:
+          // Avuç tabanı zemine tam oturur; parmaklar zeminde uzanır.
+          final dir = grip.fingers == _Fingers.back ? -1.0 : 1.0;
+          final y = wrist.dy + 0.010;
+          Offset p(double along, double up) =>
+              Offset(wrist.dx + dir * along, y - up);
+          blob(
+            _smoothClosed([
+              p(-0.015, 0.0),
+              p(-0.017, 0.015),
+              p(-0.002, 0.025),
+              p(0.03, 0.02),
+              p(0.05, 0.013),
+              p(0.05, 0.0),
+            ]),
+            skin,
+          );
+          blob(
+            _smoothClosed([
+              p(0.045, 0.0),
+              p(0.046, 0.012),
+              p(0.07, 0.009),
+              p(0.088, 0.005),
+              p(0.091, 0.0),
+            ]),
+            skin,
+          );
+          canvas.drawLine(p(0.068, 0.009), p(0.07, 0.0), gap);
+          blob(
+            _limbPath(p(0.0, 0.013), p(0.036, 0.007), 0.007, 0.008, 0.005),
+            palmC,
+          );
+          break;
+        case _HandMode.bar:
+          // Barı saran halka: bar kesiti ortada görünür.
+          const r = 0.024;
+          final ring = Path()
+            ..addOval(Rect.fromCircle(center: wrist, radius: r + 0.008))
+            ..addOval(Rect.fromCircle(center: wrist, radius: r - 0.008))
+            ..fillType = PathFillType.evenOdd;
+          canvas.drawPath(ring, Paint()..color = skin);
+          canvas.drawPath(ring, gap);
+          if (palm == _Palm.under) {
+            // Alttan: kıvrılmış parmak uçları önde-altta, başparmak üstten
+            // öne doğru barı kilitler.
+            for (final a in const [20.0, 45.0, 70.0]) {
+              dot(wrist + _polar(a, r + 0.004), 0.0062, palmC);
+            }
+            blob(
+              _limbPath(
+                wrist + _polar(-160, r + 0.003),
+                wrist + _polar(-55, r + 0.009),
+                0.0072,
+                0.0085,
+                0.006,
+              ),
+              skin,
+            );
+          } else {
+            // Üstten (ya da nötr): parmak boğumları dışa / öne dönük.
+            final angles = palm == _Palm.over
+                ? const [-75.0, -45.0, -15.0]
+                : const [-110.0, -80.0, -50.0];
+            for (final a in angles) {
+              dot(wrist + _polar(a, r + 0.007), 0.0068, shade);
+            }
+            blob(
+              _limbPath(
+                wrist + _polar(165, r),
+                wrist + _polar(120, r + 0.004),
+                0.0065,
+                0.0075,
+                0.0055,
+              ),
+              palmC,
+            );
+          }
+          break;
+        case _HandMode.grip:
+          // Ağırlığı çevreleyen yumruk + başparmak kilidi.
+          final n = _perp(fore);
+          final up = n.dy <= 0 ? n : -n;
+          final fist = _limbPath(
+            wrist - fore * 0.004,
+            wrist + fore * 0.036,
+            0.021,
+            0.024,
+            0.02,
+          );
+          blob(fist, skin);
+          canvas.drawLine(
+            wrist + fore * 0.022 + up * 0.019,
+            wrist + fore * 0.022 - up * 0.019,
+            gap,
+          );
+          for (final f in const [0.008, 0.019, 0.03]) {
+            dot(wrist + fore * f - up * 0.021, 0.0055, shade);
+          }
+          blob(
+            _limbPath(
+              wrist + up * 0.016 + fore * 0.002,
+              wrist + up * 0.022 + fore * 0.03,
+              0.0075,
+              0.0085,
+              0.006,
+            ),
+            palmC,
+          );
+          break;
+        case _HandMode.free:
+          blob(
+            _limbPath(
+              wrist - fore * 0.004,
+              wrist + fore * 0.03,
+              0.018,
+              0.02,
+              0.016,
+            ),
+            skin,
+          );
+          final n = _perp(fore);
+          final up = n.dy <= 0 ? n : -n;
+          blob(
+            _limbPath(
+              wrist + up * 0.012,
+              wrist + up * 0.017 + fore * 0.022,
+              0.006,
+              0.007,
+              0.005,
+            ),
+            palmC,
+          );
+          break;
+      }
+      return;
+    }
+
+    // ------------------------------------------------------- ön görünüm
+    switch (handMode) {
+      case _HandMode.floor:
+        final y = wrist.dy + 0.010;
+        final x = wrist.dx;
+        switch (grip.fingers) {
+          case _Fingers.forward:
+            // Avuç zeminde, parmaklar kameraya (ileri) bakar.
+            blob(
+              rrect(Rect.fromLTRB(x - 0.026, y - 0.024, x + 0.026, y), 0.01),
+              skin,
+            );
+            for (var i = 0; i < 4; i++) {
+              final fx = x - 0.018 + i * 0.012 + k * 0.002;
+              blob(
+                rrect(
+                  Rect.fromCenter(
+                    center: Offset(fx, y - 0.005),
+                    width: 0.0105,
+                    height: 0.012,
+                  ),
+                  0.005,
+                ),
+                skin,
+              );
+            }
+            blob(
+              _limbPath(
+                Offset(x - k * 0.02, y - 0.016),
+                Offset(x - k * 0.036, y - 0.004),
+                0.0065,
+                0.0075,
+                0.0055,
+              ),
+              palmC,
+            );
+            break;
+          case _Fingers.back:
+            // Pseudo planche: bilek geriye döner, parmaklar dışa / yana.
+            blob(
+              rrect(
+                Rect.fromLTRB(
+                  math.min(x - k * 0.014, x + k * 0.03),
+                  y - 0.022,
+                  math.max(x - k * 0.014, x + k * 0.03),
+                  y,
+                ),
+                0.009,
+              ),
+              skin,
+            );
+            for (var i = 0; i < 4; i++) {
+              final fy = y - 0.0035 - i * 0.0052;
+              blob(
+                _limbPath(
+                  Offset(x + k * 0.026, fy),
+                  Offset(x + k * (0.058 - (i - 1.5).abs() * 0.006), fy),
+                  0.0026,
+                  0.0028,
+                  0.0024,
+                ),
+                skin,
+              );
+            }
+            blob(
+              _limbPath(
+                Offset(x, y - 0.006),
+                Offset(x - k * 0.006, y + 0.002),
+                0.006,
+                0.0065,
+                0.005,
+              ),
+              palmC,
+            );
+            break;
+          case _Fingers.inward:
+            // Elmas: iki elin başparmak ve işaret parmakları merkezde
+            // birleşip elmas boşluk bırakır.
+            final cx = centerX;
+            blob(
+              rrect(
+                Rect.fromLTRB(
+                  math.min(x + k * 0.014, x - k * 0.024),
+                  y - 0.026,
+                  math.max(x + k * 0.014, x - k * 0.024),
+                  y,
+                ),
+                0.01,
+              ),
+              skin,
+            );
+            for (final f in const [(0.012, 0.024), (0.016, 0.016)]) {
+              blob(
+                _limbPath(
+                  Offset(x - k * 0.02, y - f.$2 - 0.002),
+                  Offset(cx + k * f.$1, y - f.$2 - 0.002),
+                  0.0032,
+                  0.0034,
+                  0.003,
+                ),
+                skin,
+              );
+            }
+            // İşaret parmağı (üst) ve başparmak (alt) merkezde buluşur.
+            blob(
+              _limbPath(
+                Offset(x - k * 0.016, y - 0.026),
+                Offset(cx + k * 0.003, y - 0.036),
+                0.0035,
+                0.0038,
+                0.0032,
+              ),
+              skin,
+            );
+            blob(
+              _limbPath(
+                Offset(x - k * 0.014, y - 0.006),
+                Offset(cx + k * 0.003, y - 0.002),
+                0.0055,
+                0.006,
+                0.0045,
+              ),
+              palmC,
+            );
+            break;
+        }
+        break;
+      case _HandMode.bar:
+      case _HandMode.grip:
+        final c = wrist;
+        if (palm == _Palm.neutral) {
+          // Nötr (çekiç) kavrama: dikey yumruk, başparmak üstte kilitli.
+          blob(
+            rrect(
+              Rect.fromCenter(center: c, width: 0.034, height: 0.05),
+              0.012,
+            ),
+            skin,
+          );
+          for (var i = 0; i < 3; i++) {
+            final y = c.dy - 0.01 + i * 0.012;
+            canvas.drawLine(
+              Offset(c.dx - k * 0.004, y),
+              Offset(c.dx + k * 0.017, y),
+              gap,
+            );
+          }
+          blob(
+            _limbPath(
+              Offset(c.dx + k * 0.012, c.dy - 0.026),
+              Offset(c.dx - k * 0.012, c.dy - 0.03),
+              0.0065,
+              0.0072,
+              0.0058,
+            ),
+            palmC,
+          );
+          break;
+        }
+        final under = palm == _Palm.under;
+        blob(
+          rrect(Rect.fromCenter(center: c, width: 0.05, height: 0.044), 0.013),
+          under ? palmC : skin,
+        );
+        if (!under) {
+          // Üstten: el sırtı kameraya, boğumlar üst kenarda dışa dönük.
+          for (var i = 0; i < 4; i++) {
+            final kx = c.dx - 0.018 + i * 0.012;
+            dot(Offset(kx, c.dy - 0.015), 0.0058, shade);
+            canvas.drawLine(
+              Offset(kx + 0.006, c.dy - 0.008),
+              Offset(kx + 0.006, c.dy + 0.016),
+              gap,
+            );
+          }
+        } else {
+          // Alttan: avuç kameraya; kıvrılmış parmak uçları alt kenarda,
+          // başparmak dış yandan barın üstüne kilitlenir.
+          for (var i = 0; i < 4; i++) {
+            final fx = c.dx - 0.018 + i * 0.012;
+            dot(Offset(fx, c.dy + 0.015), 0.0056, skin);
+          }
+          canvas.drawLine(
+            Offset(c.dx - 0.02, c.dy + 0.002),
+            Offset(c.dx + 0.02, c.dy - 0.004),
+            gap,
+          );
+          blob(
+            _limbPath(
+              Offset(c.dx + k * 0.022, c.dy + 0.012),
+              Offset(c.dx + k * 0.03, c.dy - 0.02),
+              0.0068,
+              0.0078,
+              0.006,
+            ),
+            skin,
+          );
+        }
+        break;
+      case _HandMode.free:
+        final c = wrist + fore * 0.016;
+        blob(
+          rrect(Rect.fromCenter(center: c, width: 0.034, height: 0.04), 0.012),
+          skin,
+        );
+        blob(
+          _limbPath(
+            c + Offset(-k * 0.012, -0.006),
+            c + Offset(-k * 0.022, 0.006),
+            0.0055,
+            0.006,
+            0.0048,
+          ),
+          palmC,
+        );
+        break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 3B kinematik yardımcıları (ön görünüm)
+// ---------------------------------------------------------------------------
+
+/// 3B vektör: x yanal (ekranda sağ +), y dikey (aşağı +), z derinlik
+/// (yan görünümün yatay ekseni; sporcunun önü +).
+class _V3 {
+  const _V3(this.x, this.y, this.z);
+
+  final double x;
+  final double y;
+  final double z;
+
+  _V3 operator +(_V3 o) => _V3(x + o.x, y + o.y, z + o.z);
+  _V3 operator -(_V3 o) => _V3(x - o.x, y - o.y, z - o.z);
+  _V3 operator *(double s) => _V3(x * s, y * s, z * s);
+  double dot(_V3 o) => x * o.x + y * o.y + z * o.z;
+  _V3 cross(_V3 o) =>
+      _V3(y * o.z - z * o.y, z * o.x - x * o.z, x * o.y - y * o.x);
+  double get length => math.sqrt(dot(this));
+  _V3 get unit {
+    final l = length;
+    return l < 1e-9 ? const _V3(0, 1, 0) : this * (1 / l);
+  }
+
+  /// Sol / sağ kol için yanal bileşeni aynalar (k = ±1).
+  _V3 mirror(double k) => _V3(x * k, y, z);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _V3 && other.x == x && other.y == y && other.z == z;
+
+  @override
+  int get hashCode => Object.hash(x, y, z);
+}
+
+/// Açış hareketinin omuzdan kol yönleri (dışa +x, aşağı +y, öne +z) ve sabit
+/// dirsek iç açısı.
+class _Fly {
+  const _Fly(
+    this.d0,
+    this.d1, {
+    this.elbow = 155,
+    this.pole = const _V3(0.3, 0.6, -0.7),
+  });
+
+  final _V3 d0;
+  final _V3 d1;
+
+  /// Dirsek iç açısı (derece), hareket boyunca sabit.
+  final double elbow;
+
+  /// Dirseğin bükülme yönü (dışa-aşağı-geri).
+  final _V3 pole;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Fly &&
+      other.d0 == d0 &&
+      other.d1 == d1 &&
+      other.elbow == elbow &&
+      other.pole == pole;
+
+  @override
+  int get hashCode => Object.hash(d0, d1, elbow, pole);
+}
+
+/// Birim yönler arasında küresel (açısal) enterpolasyon.
+_V3 _slerp(_V3 a, _V3 b, double t) {
+  final ua = a.unit;
+  final ub = b.unit;
+  final d = ua.dot(ub).clamp(-1.0, 1.0);
+  final th = math.acos(d);
+  if (th < 1e-4) return (ua + (ub - ua) * t).unit;
+  final s = math.sin(th);
+  return ua * (math.sin((1 - t) * th) / s) + ub * (math.sin(t * th) / s);
+}
+
+/// 3B iki kemikli çözüm: kemik boyları [a], [b] tam korunur; iç açı
+/// [minInner]–180° aralığına kısıtlanır; orta eklem [pole] yönüne bükülür.
+(_V3, _V3) _limb3(
+  _V3 root,
+  _V3 target,
+  double a,
+  double b,
+  _V3 pole, {
+  double minInner = 0,
+}) {
+  final d = target - root;
+  var dist = d.length;
+  final u = dist < 1e-9 ? pole.unit : d * (1 / dist);
+  final lo = math.max((a - b).abs() + 1e-4, _minReach(a, b, minInner));
+  dist = dist.clamp(lo, a + b - 1e-4);
+  final end = root + u * dist;
+  final cosB = ((a * a + dist * dist - b * b) / (2 * a * dist)).clamp(
+    -1.0,
+    1.0,
+  );
+  final sinB = math.sqrt(math.max(0.0, 1 - cosB * cosB));
+  var p = pole - u * pole.dot(u);
+  if (p.length < 1e-6) {
+    p = u.cross(const _V3(0, 0, 1));
+    if (p.length < 1e-6) p = u.cross(const _V3(1, 0, 0));
+  }
+  p = p.unit;
+  return (root + (u * cosB + p * sinB) * a, end);
+}
+
+/// Ön görünümde dirseğin bükülme yönü.
+_V3 _armPole(_Variant v, _Category c, _Grip grip, double k, _Arm side) {
+  // Push-up / bench / chest press: dirsekler gövdeye ~45° yan-aşağı açılır
+  // (omuz hizasının üstüne çıkmaz); diamond'da gövdeye yakın.
+  if (c == _Category.horizontalPush) {
+    return _V3(k * (grip.flare * 6).clamp(0.2, 0.9), 0.65, 0);
+  }
+  switch (v) {
+    case _Variant.pullUp:
+    case _Variant.pullUpHold:
+    case _Variant.muscleUp:
+    case _Variant.latPulldown:
+      // Çekişte dirsekler gövde yanına (kaburga hizasına) iner; chin-up'ta
+      // önde ve gövdeye yakın.
+      return _V3(k * (grip.flare * 5).clamp(0.05, 0.8), 1.0, 0.15);
+    case _Variant.overheadPress:
+    case _Variant.dbShoulderPress:
+      // Baş üstü itiş: dirsekler yan-aşağıdan başın iki yanına dikey uzanır.
+      return _V3(k * 0.6, 0.8, 0.1);
+    default:
+      // Yan görünümdeki anatomik bükülme yönü + hafif dışa.
+      final mid = Offset.lerp(side.shoulder, side.wrist, 0.5)!;
+      final e = side.elbow - mid;
+      return _V3(k * 0.25, e.dy, e.dx);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Anatomi denetimi (testler için)
+// ---------------------------------------------------------------------------
+
+double _inner2(Offset j, Offset a, Offset b) {
+  final ua = _unit(a - j);
+  final ub = _unit(b - j);
+  return math.acos(_dot(ua, ub).clamp(-1.0, 1.0)) * 180 / math.pi;
+}
+
+double _inner3(_V3 j, _V3 a, _V3 b) {
+  final ua = (a - j).unit;
+  final ub = (b - j).unit;
+  return math.acos(ua.dot(ub).clamp(-1.0, 1.0)) * 180 / math.pi;
+}
+
+/// Başlangıç, orta ve bitiş karelerinde (t = 0, 0.5, 1) yan ve ön
+/// görünümde kemik boylarını, eklem açı sınırlarını ve bükülme yönünü
+/// denetler; ihlalleri açıklamalarıyla döner (boşsa sorun yok).
+List<String> _anatomyViolations(Exercise exercise) {
+  final v = _classify(exercise);
+  final spec = _specFor(v);
+  final grip = _gripFor(exercise.id, v);
+  final out = <String>[];
+  const tol = 1e-6;
+  void len(String what, double got, double want) {
+    if ((got - want).abs() > tol) {
+      out.add('$what boyu ${got.toStringAsFixed(5)} (beklenen $want)');
+    }
+  }
+
+  void range(String what, double deg, double lo) {
+    if (deg < lo - 1e-3 || deg > 180 + 1e-3) {
+      out.add('$what açısı ${deg.toStringAsFixed(1)}° (sınır $lo–180°)');
+    }
+  }
+
+  for (final t in const [0.0, 0.5, 1.0]) {
+    final tag = '${exercise.id} t=$t';
+    final s = _Skeleton.from(_Pose.lerp(spec.start, spec.end, t), spec.facing);
+    final arms = [s.arm, if (s.farArmFree) s.farArm];
+    for (final a in arms) {
+      len('$tag yan üst kol', (a.elbow - a.shoulder).distance, _L.upperArm);
+      len('$tag yan önkol', (a.wrist - a.elbow).distance, _L.forearm);
+      range(
+        '$tag yan dirsek',
+        _inner2(a.elbow, a.shoulder, a.wrist),
+        _Joint.elbowMin,
+      );
+      final c = _cross(a.elbow - a.shoulder, a.wrist - a.elbow) * -spec.facing;
+      if (c < -1e-9) out.add('$tag yan dirsek ters kırılıyor');
+    }
+    final legs = [s.leg, if (s.farLegFree) s.farLeg];
+    for (final l in legs) {
+      len('$tag yan uyluk', (l.knee - l.hip).distance, _L.thigh);
+      len('$tag yan baldır', (l.ankle - l.knee).distance, _L.shin);
+      range('$tag yan diz', _inner2(l.knee, l.hip, l.ankle), _Joint.kneeMin);
+      final c = _cross(l.knee - l.hip, l.ankle - l.knee) * spec.facing;
+      if (c < -1e-9) out.add('$tag yan diz ters kırılıyor');
+    }
+
+    final rig = _FrontRig.from(s, grip, t, v);
+    for (final (sh, el, wr) in rig.arms3) {
+      len('$tag ön üst kol', (el - sh).length, _L.upperArm);
+      len('$tag ön önkol', (wr - el).length, _L.forearm);
+      range('$tag ön dirsek', _inner3(el, sh, wr), _Joint.elbowMin);
+      // Zemin itişleri (şınav): dirsekler omuz hizasının üstüne fırlamaz.
+      // (Sırtüstü bench'te kollar zaten tavana doğru uzanır.)
+      if (spec.category == _Category.horizontalPush &&
+          grip.fly == null &&
+          _handModeFor(v) == _HandMode.floor) {
+        if (el.y < sh.y - 0.01) {
+          out.add('$tag ön dirsek omuz hizasının üstünde');
+        }
+      }
+      final guard =
+          spec.category == _Category.horizontalPush ||
+          spec.category == _Category.dips;
+      if (guard &&
+          grip.fly == null &&
+          wr.x.abs() < 0.10 &&
+          wr.y < sh.y + 0.04) {
+        out.add('$tag ön el boyun / yüz bölgesinde');
+      }
+      if (grip.fly != null &&
+          spec.category == _Category.horizontalPush &&
+          t == 1.0 &&
+          wr.y < sh.y + 0.03) {
+        out.add('$tag açış bitişinde eller göğüs hizasının üstünde');
+      }
+    }
+    for (final (hip, kn, an) in rig.legs3) {
+      len('$tag ön uyluk', (kn - hip).length, _L.thigh);
+      len('$tag ön baldır', (an - kn).length, _L.shin);
+      range('$tag ön diz', _inner3(kn, hip, an), _Joint.kneeMin);
+    }
+  }
+  return out;
+}

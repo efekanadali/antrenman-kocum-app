@@ -204,6 +204,8 @@ class ExerciseDetailScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpace.lg),
+            ExerciseFormPreview(exercise: exercise),
             if (exercise.prerequisiteExercises.isNotEmpty) ...[
               const SizedBox(height: AppSpace.section),
               SectionHeader(
