@@ -4,10 +4,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
+import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
+import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
+import 'package:calisthenics_app/presentation/utils/core_zone_filter.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/biomechanics_info_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
+
+/// Obliklerin toparlanması: oblik hareket içeren en son seanstan türetilir;
+/// geçmiş yoksa (veya okunamazsa) `null` → "Hazır".
+final obliqueRecoveryProvider = Provider<CompartmentRecoveryRecord?>((ref) {
+  final sessions = ref.watch(workoutHistoryProvider).valueOrNull;
+  if (sessions == null) return null;
+  final core = ref
+      .watch(muscleRecoveryProvider)
+      .valueOrNull
+      ?.compartments[MuscleCompartment.core];
+  return obliqueRecoveryFrom(sessions, coreRecord: core);
+}, dependencies: [workoutHistoryProvider, muscleRecoveryProvider]);
 
 /// 6 ana bölgenin toparlanma durumunu WHOOP tarzı segmentli barlarla gösterir;
 /// bir bölgeye dokunulduğunda kompartıman (17 alt bölge) ayrıntısı açılır.
@@ -146,9 +161,7 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Hairline.vertical(
-                              color: AppColors.hairlineStrong,
-                            ),
+                            Hairline.vertical(color: AppColors.hairlineStrong),
                             const SizedBox(width: AppSpace.md),
                             Expanded(
                               child: Column(
@@ -177,6 +190,8 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
                                             state.compartments[c]?.averageRir,
                                       ),
                                     ),
+                                  if (region == MuscleRegion.core)
+                                    _ObliqueRow(now: now),
                                 ],
                               ),
                             ),
@@ -188,6 +203,33 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Karın açıldığında "Karın" altındaki "Oblikler" satırı. Geçmiş yalnızca
+/// bu satır görünürken okunur.
+class _ObliqueRow extends ConsumerWidget {
+  const _ObliqueRow({required this.now});
+
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final record = ref.watch(obliqueRecoveryProvider);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: _RecoveryBar(
+        key: const ValueKey('recovery-zone-obliques'),
+        label: 'Oblikler',
+        labelWidth: 96,
+        compact: true,
+        now: now,
+        trainedAt: record?.lastTrainedAt,
+        readyAt: record?.readyAt,
+        recoveryHours: record?.recoveryHours,
+        averageRir: record?.averageRir,
       ),
     );
   }

@@ -8,6 +8,9 @@
 // hareketler aşağıdaki listede tutulur.
 
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
+import 'package:calisthenics_app/domain/models/exercise_database.dart';
+import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
+import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/domain/services/muscle_filter.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/anatomical_muscle_map.dart';
 
@@ -55,4 +58,50 @@ bool matchesCoreZones(
 ) {
   if (zones.isEmpty) return true;
   return zones.any((z) => targetsCoreZone(exerciseId, weights, z));
+}
+
+/// Katalog adı (küçük harf) → hareket id'si; seans kayıtları hareket adını
+/// tutar (`exercisesDone`).
+final Map<String, String> _catalogIdByName = {
+  for (final e in exerciseCatalog.entries)
+    e.value.name.trim().toLowerCase(): e.key,
+};
+
+/// Seans kaydındaki hareketlerden (ad veya id) en az biri oblik ağırlıklı mı?
+bool sessionHitsObliques(Iterable<String> exercisesDone) {
+  for (final raw in exercisesDone) {
+    final key = raw.trim();
+    final id = kObliqueExerciseIds.contains(key)
+        ? key
+        : _catalogIdByName[key.toLowerCase()];
+    if (id != null && kObliqueExerciseIds.contains(id)) return true;
+  }
+  return false;
+}
+
+/// Obliklerin toparlanma kaydı: oblik hareket içeren en son seanstan
+/// türetilir (süre, karın kompartımanının boyut katsayısı ve o kaydın RIR
+/// ortalamasıyla hesaplanır). Oblik hareket yoksa `null` → "Hazır".
+///
+/// Yalnızca gösterim içindir; biyomekanik model ve MLI değişmez.
+CompartmentRecoveryRecord? obliqueRecoveryFrom(
+  Iterable<WorkoutSessionSummary> sessions, {
+  CompartmentRecoveryRecord? coreRecord,
+}) {
+  WorkoutSessionSummary? latest;
+  for (final s in sessions) {
+    if (!sessionHitsObliques(s.exercisesDone)) continue;
+    if (latest == null || s.completedAt.isAfter(latest.completedAt)) {
+      latest = s;
+    }
+  }
+  if (latest == null) return null;
+  final rir = coreRecord?.averageRir ?? 2.0;
+  return CompartmentRecoveryRecord(
+    compartment: MuscleCompartment.core,
+    lastTrainedAt: latest.completedAt,
+    recoveryHours: compartmentRecoveryHours(MuscleCompartment.core, rir),
+    averageRir: rir,
+    load: latest.load.compartments[MuscleCompartment.core] ?? 0,
+  );
 }

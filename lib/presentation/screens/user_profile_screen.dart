@@ -537,298 +537,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return weight >= _minExtraWeightKg && weight <= _maxExtraWeightKg;
   }
 
-  Future<void> _editGender() async {
-    const genders = <String>['Kadın', 'Erkek', 'Belirtmek istemiyorum'];
-
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 24.0,
-            vertical: 24.0,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(18.0),
-            decoration: BoxDecoration(
-              color: _cardSurface,
-              borderRadius: BorderRadius.circular(16.0),
-              border: Border.all(color: _border, width: 1.0),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Cinsiyet',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: _textHigh,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 10.0),
-                ...genders.map(
-                  (item) => RadioGroup<String>(
-                    groupValue: _gender,
-                    onChanged: (value) => Navigator.of(context).pop(value),
-                    child: RadioListTile<String>(
-                      value: item,
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      activeColor: _accentPurple,
-                      title: Text(
-                        item,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: _textHigh),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8.0),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    style: TextButton.styleFrom(foregroundColor: _textMid),
-                    child: const Text('İptal'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (selected == null) {
-      return;
-    }
-
-    setState(() {
-      _gender = selected;
-    });
-    await _saveBodyMetrics();
-  }
-
-  Future<void> _editBirthDate() async {
-    final now = DateTime.now();
-    final initialDate =
-        _birthDate ?? DateTime(now.year - 25, now.month, now.day);
-    final selected = await showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(1950, 1, 1),
-      lastDate: now,
-      helpText: 'Doğum tarihi seç',
-      cancelText: 'İptal',
-      confirmText: 'Kaydet',
-      builder: (context, child) {
-        final baseTheme = Theme.of(context);
-        final themed = baseTheme.copyWith(
-          colorScheme: ColorScheme.dark(
-            primary: _accentBlue,
-            onPrimary: _textHigh,
-            surface: _cardSurface,
-            onSurface: _textHigh,
-          ),
-          dialogTheme: DialogThemeData(
-            backgroundColor: _cardSurface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(16.0)),
-              side: BorderSide(color: _border, width: 1.0),
-            ),
-          ),
-          textButtonTheme: TextButtonThemeData(
-            style: TextButton.styleFrom(foregroundColor: _accentBlue),
-          ),
-          datePickerTheme: DatePickerThemeData(
-            backgroundColor: _cardSurface,
-            headerBackgroundColor: _cardSurfaceSoft,
-            headerForegroundColor: _textHigh,
-            weekdayStyle: TextStyle(color: _textMid),
-            dayStyle: TextStyle(color: _textHigh),
-            yearStyle: TextStyle(color: _textHigh),
-            dividerColor: AppColors.hairline,
-            dayForegroundColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.selected)) {
-                return AppColors.onAccent;
-              }
-              return _textHigh;
-            }),
-            dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
-              if (states.contains(WidgetState.selected)) {
-                return _accentPurple;
-              }
-              return Colors.transparent;
-            }),
-            todayForegroundColor: WidgetStatePropertyAll<Color>(_accentBlue),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22.0),
-            ),
-          ),
-        );
-
-        return Theme(data: themed, child: child ?? const SizedBox.shrink());
-      },
-    );
-
-    if (selected == null) {
-      return;
-    }
-
-    setState(() {
-      _birthDate = selected;
-    });
-    await _saveBodyMetrics();
-  }
-
-  Future<void> _editMetric({
-    required String title,
-    required String unit,
-    required double currentValue,
-    required ValueChanged<double> onApply,
-  }) async {
-    final controller = TextEditingController(
-      text: currentValue.toStringAsFixed(1),
-    );
-
-    final value = await showDialog<double>(
-      context: context,
-      builder: (context) {
-        String? errorText;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return Dialog(
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.symmetric(
-                horizontal: 24.0,
-                vertical: 24.0,
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(18.0),
-                decoration: BoxDecoration(
-                  color: _cardSurface,
-                  borderRadius: BorderRadius.circular(16.0),
-                  border: Border.all(color: _border, width: 1.0),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: _textHigh,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 12.0),
-                    TextField(
-                      controller: controller,
-                      autofocus: true,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: _textHigh,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: unit,
-                        hintStyle: Theme.of(
-                          context,
-                        ).textTheme.bodyMedium?.copyWith(color: _textMid),
-                        filled: true,
-                        fillColor: _cardSurfaceSoft,
-                        errorText: errorText,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14.0,
-                          vertical: 12.0,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: _border),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: _border),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12.0),
-                          borderSide: BorderSide(color: _accentPurple),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16.0),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: _border),
-                              foregroundColor: _textMid,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12.0,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10.0),
-                              ),
-                            ),
-                            child: const Text('İptal'),
-                          ),
-                        ),
-                        const SizedBox(width: 10.0),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              final parsed = double.tryParse(
-                                controller.text.trim().replaceAll(',', '.'),
-                              );
-                              if (parsed == null || parsed <= 0) {
-                                setDialogState(() {
-                                  errorText = 'Geçerli bir değer gir.';
-                                });
-                                return;
-                              }
-                              Navigator.of(context).pop(parsed);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: _accentPurple,
-                              foregroundColor: AppColors.onAccent,
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 12.0,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.0),
-                              ),
-                            ),
-                            child: const Text('Kaydet'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    if (value == null) {
-      return;
-    }
-
-    setState(() {
-      onApply(value);
-    });
-    await _saveBodyMetrics();
-  }
-
   Future<void> _editIntMetric({
     required String title,
     required String unit,
@@ -1183,6 +891,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             context,
                             AppRoutes.workoutHistory,
                           ),
+                          onTargetTap: () => _editIntMetric(
+                            title: 'Haftalık Hedef Antrenman',
+                            unit: 'adet',
+                            currentValue: _targetWorkoutsPerWeek,
+                            onApply: (value) => _targetWorkoutsPerWeek = value,
+                          ),
                         ),
                         const SizedBox(height: AppSpace.section),
                         const MuscleRecoveryCard(),
@@ -1206,46 +920,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           onDeleteRecord: _deletePersonalRecord,
                         ),
                         const SizedBox(height: AppSpace.section),
-                        BodyMetricsCard(
-                          heightCm: _heightCm,
-                          weightKg: _weightKg,
-                          gender: _gender,
-                          birthDateLabel: _birthDate == null
-                              ? 'Seçilmedi'
-                              : '${formatDate(_birthDate!)} (${calculateAge(_birthDate!)} yaş)',
-                          onEditHeight: () => _editMetric(
-                            title: 'Boy (cm)',
-                            unit: 'cm',
-                            currentValue: _heightCm,
-                            onApply: (value) => _heightCm = value,
-                          ),
-                          onEditWeight: () => _editMetric(
-                            title: 'Kilo (kg)',
-                            unit: 'kg',
-                            currentValue: _weightKg,
-                            onApply: (value) => _weightKg = value,
-                          ),
-                          onEditGender: _editGender,
-                          onEditBirthDate: _editBirthDate,
-                        ),
-                        const SizedBox(height: AppSpace.section),
-                        GoalsCard(
-                          goalWeightKg: _goalWeightKg,
-                          targetWorkoutsPerWeek: _targetWorkoutsPerWeek,
-                          onEditGoalWeight: () => _editMetric(
-                            title: 'Hedef Kilo (kg)',
-                            unit: 'kg',
-                            currentValue: _goalWeightKg,
-                            onApply: (value) => _goalWeightKg = value,
-                          ),
-                          onEditTargetWorkouts: () => _editIntMetric(
-                            title: 'Haftalık Hedef Antrenman',
-                            unit: 'adet',
-                            currentValue: _targetWorkoutsPerWeek,
-                            onApply: (value) => _targetWorkoutsPerWeek = value,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpace.section),
                         _GoogleLinkCard(
                           isLinked: isGoogleLinked,
                           isLoading: _isLinkingGoogle,
@@ -1258,14 +932,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             context,
                             AppRoutes.workoutHistory,
                           ),
-                          onAthleteTap: () => Navigator.pushNamed(
-                            context,
-                            AppRoutes.athleteProfile,
-                          ),
-                          onWeeklyGoalTap: () => Navigator.pushNamed(
-                            context,
-                            AppRoutes.weeklyGoal,
-                          ),
+                          onAthleteTap: () async {
+                            await Navigator.pushNamed(
+                              context,
+                              AppRoutes.athleteProfile,
+                            );
+                            // Ölçüler Sporcu Profili'nde düzenlenir; dönüşte
+                            // yeniden okunur ki sonraki kayıt eski değeri
+                            // yazmasın.
+                            if (mounted) await _loadBodyMetrics();
+                          },
+                          onAnalyticsTap: () =>
+                              Navigator.pushNamed(context, AppRoutes.analytics),
                         ),
                         const SizedBox(height: AppSpace.section),
                       ],
@@ -1295,6 +973,7 @@ class _ProfileHeroCard extends StatelessWidget {
     required this.lastWorkoutLabel,
     required this.onStreakTap,
     required this.onHistoryTap,
+    this.onTargetTap,
   });
 
   final String username;
@@ -1307,6 +986,7 @@ class _ProfileHeroCard extends StatelessWidget {
   final String lastWorkoutLabel;
   final VoidCallback onStreakTap;
   final VoidCallback onHistoryTap;
+  final VoidCallback? onTargetTap;
 
   String get _level {
     if (totalWorkouts >= 60) return 'İleri Seviye';
@@ -1341,36 +1021,8 @@ class _ProfileHeroCard extends StatelessWidget {
       child: Column(
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceRaised,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: AppColors.hairline,
-                    width: AppSpace.hairline,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    StatusDot(color: AppColors.emerald),
-                    const SizedBox(width: 6),
-                    Text(
-                      trUpper('Aktif üye'),
-                      style: AppText.sectionLabel.copyWith(
-                        fontSize: 10,
-                        color: AppColors.textHigh,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
               Text(
                 'Son: $lastWorkoutLabel',
                 style: AppText.caption.copyWith(color: AppColors.textMuted),
@@ -1445,30 +1097,43 @@ class _ProfileHeroCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpace.md),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: AppColors.hairline, width: 1),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.track_changes_outlined,
-                  size: 15,
-                  color: AppColors.activation,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Hedef: Haftada $targetWorkoutsPerWeek antrenman',
-                  style: AppText.caption.copyWith(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textHigh,
+          InkWell(
+            key: const ValueKey('profile-weekly-target'),
+            borderRadius: BorderRadius.circular(999),
+            onTap: onTargetTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.hairline, width: 1),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.track_changes_outlined,
+                    size: 15,
+                    color: AppColors.activation,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'Hedef: Haftada $targetWorkoutsPerWeek antrenman',
+                    style: AppText.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textHigh,
+                    ),
+                  ),
+                  if (onTargetTap != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.edit_outlined,
+                      size: 13,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.xl),
@@ -1584,12 +1249,12 @@ class _SettingsSection extends ConsumerWidget {
     super.key,
     required this.onHistoryTap,
     required this.onAthleteTap,
-    required this.onWeeklyGoalTap,
+    required this.onAnalyticsTap,
   });
 
   final VoidCallback onHistoryTap;
   final VoidCallback onAthleteTap;
-  final VoidCallback onWeeklyGoalTap;
+  final VoidCallback onAnalyticsTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1603,9 +1268,10 @@ class _SettingsSection extends ConsumerWidget {
           onTap: onAthleteTap,
         ),
         _SettingsRow(
-          icon: Icons.flag_outlined,
-          label: 'Haftalık Hedef',
-          onTap: onWeeklyGoalTap,
+          key: const ValueKey('profile-analytics-row'),
+          icon: Icons.insights_outlined,
+          label: 'Analiz',
+          onTap: onAnalyticsTap,
         ),
         _SettingsRow(
           icon: Icons.history_outlined,
@@ -1635,6 +1301,7 @@ class _SettingsSection extends ConsumerWidget {
 
 class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1718,98 +1385,6 @@ class _GroupSection extends StatelessWidget {
               ],
             ],
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final chevron = onTap != null;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.lg,
-          vertical: 15,
-        ),
-        child: Row(
-          children: [
-            Expanded(child: Text(label, style: AppText.bodyMuted)),
-            Flexible(
-              child: Text(
-                value,
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body.copyWith(fontWeight: FontWeight.w500),
-              ),
-            ),
-            if (chevron) ...[
-              const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: AppColors.textMuted,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class BodyMetricsCard extends StatelessWidget {
-  const BodyMetricsCard({
-    super.key,
-    required this.heightCm,
-    required this.weightKg,
-    required this.gender,
-    required this.birthDateLabel,
-    required this.onEditHeight,
-    required this.onEditWeight,
-    required this.onEditGender,
-    required this.onEditBirthDate,
-  });
-
-  final double heightCm;
-  final double weightKg;
-  final String gender;
-  final String birthDateLabel;
-  final VoidCallback onEditHeight;
-  final VoidCallback onEditWeight;
-  final VoidCallback onEditGender;
-  final VoidCallback onEditBirthDate;
-
-  @override
-  Widget build(BuildContext context) {
-    return _GroupSection(
-      label: 'Vücut',
-      children: [
-        _GroupRow(
-          label: 'Boy',
-          value: '${heightCm.toStringAsFixed(1)} cm',
-          onTap: onEditHeight,
-        ),
-        _GroupRow(
-          label: 'Kilo',
-          value: '${weightKg.toStringAsFixed(1)} kg',
-          onTap: onEditWeight,
-        ),
-        _GroupRow(label: 'Cinsiyet', value: gender, onTap: onEditGender),
-        _GroupRow(
-          label: 'Doğum tarihi',
-          value: birthDateLabel,
-          onTap: onEditBirthDate,
         ),
       ],
     );
@@ -1965,40 +1540,6 @@ class _TapMetric extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: Center(child: child),
-    );
-  }
-}
-
-class GoalsCard extends StatelessWidget {
-  const GoalsCard({
-    super.key,
-    required this.goalWeightKg,
-    required this.targetWorkoutsPerWeek,
-    required this.onEditGoalWeight,
-    required this.onEditTargetWorkouts,
-  });
-
-  final double goalWeightKg;
-  final int targetWorkoutsPerWeek;
-  final VoidCallback onEditGoalWeight;
-  final VoidCallback onEditTargetWorkouts;
-
-  @override
-  Widget build(BuildContext context) {
-    return _GroupSection(
-      label: 'Hedefler',
-      children: [
-        _GroupRow(
-          label: 'Hedef kilo',
-          value: '${goalWeightKg.toStringAsFixed(1)} kg',
-          onTap: onEditGoalWeight,
-        ),
-        _GroupRow(
-          label: 'Haftalık hedef',
-          value: '$targetWorkoutsPerWeek antrenman',
-          onTap: onEditTargetWorkouts,
-        ),
-      ],
     );
   }
 }
