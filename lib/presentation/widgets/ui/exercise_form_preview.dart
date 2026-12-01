@@ -886,6 +886,8 @@ _Variant _fallbackVariant(Exercise exercise) {
         return _Variant.calfRaise;
       case MuscleCompartment.core:
         return _Variant.crunch;
+      case MuscleCompartment.obliques:
+        return _Variant.sidePlank;
     }
   }
   final groups = exercise.targetMuscleGroups;
@@ -965,6 +967,8 @@ _Part _partOf(MuscleCompartment c) {
     case MuscleCompartment.calves:
       return _Part.calf;
     case MuscleCompartment.core:
+    // Yan karın şekli yalnızca lateral hareketlerde ayrıca çizilir.
+    case MuscleCompartment.obliques:
       return _Part.abs;
   }
 }

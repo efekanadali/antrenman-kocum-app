@@ -4,28 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
-import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
-import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
-import 'package:calisthenics_app/presentation/utils/core_zone_filter.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/biomechanics_info_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
-/// Obliklerin toparlanması: oblik hareket içeren en son seanstan türetilir;
-/// geçmiş yoksa (veya okunamazsa) `null` → "Hazır".
-final obliqueRecoveryProvider = Provider<CompartmentRecoveryRecord?>((ref) {
-  final sessions = ref.watch(workoutHistoryProvider).valueOrNull;
-  if (sessions == null) return null;
-  final core = ref
-      .watch(muscleRecoveryProvider)
-      .valueOrNull
-      ?.compartments[MuscleCompartment.core];
-  return obliqueRecoveryFrom(sessions, coreRecord: core);
-}, dependencies: [workoutHistoryProvider, muscleRecoveryProvider]);
-
 /// 6 ana bölgenin toparlanma durumunu WHOOP tarzı segmentli barlarla gösterir;
-/// bir bölgeye dokunulduğunda kompartıman (17 alt bölge) ayrıntısı açılır.
+/// bir bölgeye dokunulduğunda kompartıman (18 alt bölge) ayrıntısı açılır.
 ///
 /// Bölge durumu tüm kompartımanlarından türetilir: herhangi bir kompartımanı
 /// çalıştırılmış bölge "toparlanıyor" görünür ve hazır olma zamanı en geç
@@ -132,7 +117,7 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
                   now: now,
                   trainedAt: regions[region]?.lastTrainedAt,
                   readyAt: regions[region]?.readyAt,
-                  recoveryHours: regions[region]?.recoveryHours,
+                  progress: state.regionProgressAt(region, now),
                   averageRir: regions[region]?.averageRir,
                   trailing: AnimatedRotation(
                     turns: _expanded.contains(region) ? 0.5 : 0,
@@ -183,15 +168,16 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
                                             .compartments[c]
                                             ?.lastTrainedAt,
                                         readyAt: state.compartments[c]?.readyAt,
-                                        recoveryHours: state
-                                            .compartments[c]
-                                            ?.recoveryHours,
+                                        progress: state.compartments[c]
+                                            ?.progressAt(now),
                                         averageRir:
                                             state.compartments[c]?.averageRir,
+                                        sufficientStimulus: state
+                                                .compartments[c]
+                                                ?.sufficientStimulus ??
+                                            false,
                                       ),
                                     ),
-                                  if (region == MuscleRegion.core)
-                                    _ObliqueRow(now: now),
                                 ],
                               ),
                             ),
@@ -208,33 +194,6 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
   }
 }
 
-/// Karın açıldığında "Karın" altındaki "Oblikler" satırı. Geçmiş yalnızca
-/// bu satır görünürken okunur.
-class _ObliqueRow extends ConsumerWidget {
-  const _ObliqueRow({required this.now});
-
-  final DateTime now;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final record = ref.watch(obliqueRecoveryProvider);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: _RecoveryBar(
-        key: const ValueKey('recovery-zone-obliques'),
-        label: 'Oblikler',
-        labelWidth: 96,
-        compact: true,
-        now: now,
-        trainedAt: record?.lastTrainedAt,
-        readyAt: record?.readyAt,
-        recoveryHours: record?.recoveryHours,
-        averageRir: record?.averageRir,
-      ),
-    );
-  }
-}
-
 /// Ön/arka silüet üzerinde kompartıman yorgunluğu (1 − toparlanma).
 class _FatigueMap extends StatelessWidget {
   const _FatigueMap({required this.state, required this.now});
@@ -246,15 +205,10 @@ class _FatigueMap extends StatelessWidget {
   Widget build(BuildContext context) {
     final fatigue = <MuscleCompartment, double>{};
     state.compartments.forEach((c, r) {
-      final readyAt = r.readyAt;
-      if (!now.isBefore(readyAt)) return;
-      final hours = r.recoveryHours;
-      var progress = 0.0;
-      if (hours > 0) {
-        final elapsed = now.difference(r.lastTrainedAt).inMinutes;
-        progress = (elapsed / (hours * 60)).clamp(0.0, 1.0).toDouble();
-      }
-      fatigue[c] = 1 - progress;
+      if (!now.isBefore(r.readyAt)) return;
+      // Doza bağlı kalan yorgunluk: F(0) × max(0, 1 − t / τ_req).
+      final residual = r.residualFatigueAt(now);
+      if (residual > 0) fatigue[c] = residual;
     });
     return Row(
       children: [
@@ -324,8 +278,9 @@ class _RecoveryBar extends StatelessWidget {
     required this.now,
     required this.trainedAt,
     required this.readyAt,
-    required this.recoveryHours,
+    required this.progress,
     required this.averageRir,
+    this.sufficientStimulus = false,
     this.trailing,
     this.compact = false,
   });
@@ -335,8 +290,12 @@ class _RecoveryBar extends StatelessWidget {
   final DateTime now;
   final DateTime? trainedAt;
   final DateTime? readyAt;
-  final double? recoveryHours;
+  /// Doza bağlı toparlanma oranı (0–1); `null` → kayıt yok.
+  final double? progress;
   final double? averageRir;
+
+  /// Son seansta `MLI ≥ MEV` sağlandıysa alt satırda "Yeterli" yazılır.
+  final bool sufficientStimulus;
   final Widget? trailing;
   final bool compact;
 
@@ -350,11 +309,9 @@ class _RecoveryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ready = readyAt == null || !now.isBefore(readyAt!);
-    double progress = 1.0;
-    if (!ready && trainedAt != null && (recoveryHours ?? 0) > 0) {
-      final elapsed = now.difference(trainedAt!).inMinutes;
-      progress = (elapsed / (recoveryHours! * 60)).clamp(0.0, 1.0).toDouble();
-    }
+    final progress = ready
+        ? 1.0
+        : (this.progress ?? 1.0).clamp(0.0, 1.0).toDouble();
     final color = ready
         ? MuscleRecoveryCard._ready
         : MuscleRecoveryCard._recovering;
@@ -416,7 +373,8 @@ class _RecoveryBar extends StatelessWidget {
             child: Text(
               '${compact ? '' : 'Toparlanıyor · '}'
               '${_remainingLabel(readyAt!.difference(now))}'
-              '${averageRir != null ? ' · RIR ${averageRir!.toStringAsFixed(1)}' : ''}',
+              '${averageRir != null ? ' · RIR ${averageRir!.toStringAsFixed(1)}' : ''}'
+              '${sufficientStimulus ? ' · Yeterli' : ''}',
               style: compact
                   ? AppText.caption.copyWith(fontSize: 11)
                   : AppText.caption,

@@ -21,12 +21,13 @@ domain.Exercise _remote(String id, String name) => domain.Exercise(
 
 void main() {
   test('versioned seed: upsert only when remote version is older', () {
-    expect(kExerciseCatalogVersion, 2);
+    expect(kExerciseCatalogVersion, 3);
     expect(shouldUpsertExerciseCatalog(null), isTrue);
     expect(shouldUpsertExerciseCatalog(1), isTrue);
-    expect(shouldUpsertExerciseCatalog('2'), isTrue); // geçersiz tip → 0
-    expect(shouldUpsertExerciseCatalog(2), isFalse);
+    expect(shouldUpsertExerciseCatalog(2), isTrue);
+    expect(shouldUpsertExerciseCatalog('3'), isTrue); // geçersiz tip → 0
     expect(shouldUpsertExerciseCatalog(3), isFalse);
+    expect(shouldUpsertExerciseCatalog(4), isFalse);
   });
 
   test('catalog doc has compartments, type, schemaVersion and legacy muscles',
@@ -38,12 +39,16 @@ void main() {
     expect(doc['id'], 'standard_push_up');
     expect(doc['type'], 'calisthenics');
     expect(doc['schemaVersion'], 2);
-    expect(doc['difficulty'], 1.0);
-    expect(doc['leverageFactor'], 1.0);
+    expect(doc['difficulty'], 0.69);
+    expect(doc['leverageFactor'], 0.69);
+    expect(doc['bodyWeightRatio'], 1.0);
+    expect(doc['isIsometric'], false);
+    expect(doc['isoRefSec'], isNull);
     expect((doc['muscles'] as Map).keys.toSet(),
         {'chest', 'arms', 'shoulders', 'core'});
     final compartments = (doc['compartments'] as Map).cast<String, double>();
-    expect(compartments['mid_chest'], 0.35);
+    expect(compartments['mid_chest'], 0.38);
+    expect(compartments['obliques'], 0.02);
     final sum = compartments.values.fold<double>(0, (a, b) => a + b);
     expect(sum, closeTo(1.0, 1e-9));
 

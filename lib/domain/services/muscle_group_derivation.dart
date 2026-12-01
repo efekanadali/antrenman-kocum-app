@@ -37,6 +37,7 @@ MuscleGroup? muscleGroupForCompartment(MuscleCompartment compartment) {
     case MuscleCompartment.calves:
       return MuscleGroup.calves;
     case MuscleCompartment.core:
+    case MuscleCompartment.obliques:
       return MuscleGroup.core;
   }
 }

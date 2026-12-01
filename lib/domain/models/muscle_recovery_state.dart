@@ -6,12 +6,13 @@
 // Doküman id'leri:
 //  * Bölge (v1, eski sürümler okur): chest, back, shoulders, arms, core, legs
 //    → alanlar: muscle, lastTrainedAt, recoveryHours, averageRir, load
-//  * Kompartıman (v2): 17 `firestoreKey` (upper_chest … calves, core)
-//    → alanlar: compartment, region, lastTrainedAt, recoveryHours,
-//      averageRir, load, schemaVersion
-//  * `core` hem bölge hem kompartıman id'sidir. Karın bölgesi tek
-//    kompartımandan oluştuğu için iki kayıt zaman olarak özdeştir; tek doküman
-//    hem `muscle: core` hem `compartment: core` alanlarını taşır.
+//  * Kompartıman (v2): 18 `firestoreKey` (upper_chest … calves, core,
+//    obliques) → alanlar: compartment, region, lastTrainedAt, recoveryHours,
+//      averageRir, load, fatigue, sufficientStimulus, schemaVersion
+//  * `core` hem bölge hem kompartıman id'sidir: tek doküman hem
+//    `muscle: core` hem `compartment: core` alanlarını taşır. Eski sürümler
+//    Karın bölgesini bu dokümandan (yalnızca karın kompartımanı) okur;
+//    oblikler yalnızca kendi `obliques` dokümanında tutulur.
 
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/muscle_load_snapshot.dart';
@@ -46,6 +47,8 @@ Map<String, dynamic> compartmentRecoveryToMap(CompartmentRecoveryRecord r) {
     'recoveryHours': r.recoveryHours,
     'averageRir': r.averageRir,
     'load': r.load,
+    'fatigue': r.fatigue,
+    'sufficientStimulus': r.sufficientStimulus,
     'schemaVersion': kMuscleDataSchemaVersion,
   };
 }
@@ -67,6 +70,8 @@ CompartmentRecoveryRecord? compartmentRecoveryFromMap(
     recoveryHours: (map['recoveryHours'] as num?)?.toDouble() ?? 24.0,
     averageRir: (map['averageRir'] as num?)?.toDouble() ?? kDefaultRir,
     load: (map['load'] as num?)?.toDouble() ?? 0.0,
+    fatigue: (map['fatigue'] as num?)?.toDouble() ?? 1.0,
+    sufficientStimulus: map['sufficientStimulus'] == true,
   );
 }
 
@@ -77,7 +82,7 @@ class MuscleRecoveryState {
     this.legacyFallback = const {},
   });
 
-  /// 17 kompartımanın bilinen son toparlanma kayıtları.
+  /// 18 kompartımanın bilinen son toparlanma kayıtları.
   final Map<MuscleCompartment, CompartmentRecoveryRecord> compartments;
 
   /// Kendi dokümanı olmayıp eski bölge dokümanından kopyalanan
@@ -90,6 +95,17 @@ class MuscleRecoveryState {
   /// görünür; hazır olma zamanı en geç toparlanan kompartımandır.
   Map<MuscleRegion, MuscleRecoveryRecord> get regions =>
       regionRecoveryFromCompartments(compartments);
+
+  /// Bölgenin [now] anındaki toparlanma oranı (0–1): kompartımanlarından en
+  /// düşüğü. Kayıt yoksa 1.0.
+  double regionProgressAt(MuscleRegion region, DateTime now) {
+    var progress = 1.0;
+    for (final r in compartmentsOf(region)) {
+      final p = r.progressAt(now);
+      if (p < progress) progress = p;
+    }
+    return progress;
+  }
 
   List<CompartmentRecoveryRecord> compartmentsOf(MuscleRegion region) => [
         for (final c in region.compartments)
@@ -165,7 +181,13 @@ Map<String, Map<String, dynamic>> buildRecoveryWrites({
   });
 
   regionRecoveryFromCompartments(incoming).forEach((region, record) {
-    if (writes.containsKey(region.name)) return; // core: ortak doküman
+    // `core` id'si kompartıman dokümanıyla ortaktır: yalnızca karın
+    // kompartımanı yazıldıysa (yukarıda, `muscle` alanıyla) güncellenir;
+    // yalnız oblik çalıştıysa karın dokümanının üzerine yazılmaz.
+    if (writes.containsKey(region.name) ||
+        MuscleCompartment.fromFirestoreKey(region.name) != null) {
+      return;
+    }
     final existingData = existingDocs[region.name];
     final existing =
         existingData == null ? null : MuscleRecoveryRecord.fromMap(existingData);

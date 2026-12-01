@@ -31,14 +31,19 @@ void main() {
     final resolver = ExerciseMliResolver();
     final e = resolver.build(_item('standard_pull_up', 'Standard Pull-up'));
     expect(e.compartments, exerciseDatabase['standard_pull_up']!.compartments);
-    expect(e.difficulty, 1.55);
+    expect(e.leverageFactor, 1.0);
+    expect(e.bodyWeightRatio, 1.0);
   });
 
   test('catalog detail with compartmentWeights is used as-is', () async {
     final catalog = await FakeExerciseRepository().getAllExercises();
     final resolver = ExerciseMliResolver(catalog: catalog);
     final e = resolver.build(_item('dips_parallel_bar', 'Parallel Bar Dips'));
-    expect(e.compartments, exerciseDatabase['dips_parallel_bar']!.compartments);
+    final expected = exerciseDatabase['dips_parallel_bar']!.compartments;
+    expect(e.compartments.keys.toSet(), expected.keys.toSet());
+    expected.forEach((c, w) {
+      expect(e.compartments[c], closeTo(w, 1e-9), reason: c.name);
+    });
     _expectValid(e);
   });
 
@@ -106,7 +111,7 @@ void main() {
     expect(pushUp.targetMuscleGroups.first, MuscleGroup.chest);
     expect(pushUp.muscleRatings[MuscleGroup.chest], 5);
     final calf = catalog.firstWhere((e) => e.id == 'calf_raise');
-    expect(calf.targetMuscleGroups, [MuscleGroup.calves]);
+    expect(calf.targetMuscleGroups.first, MuscleGroup.calves);
 
     final byBack = await FakeExerciseRepository()
         .getExercisesByMuscleGroup(MuscleGroup.back);

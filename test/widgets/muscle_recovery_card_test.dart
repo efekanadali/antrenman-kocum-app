@@ -67,10 +67,10 @@ void main() {
     );
     await _pump(tester, MuscleRecoveryState(compartments: records));
 
-    // Omuz, kol (triseps), sırt (trapez) ve karın (%10 ≥ %25 × %35)
-    // toparlanıyor; göğüs (%5 < eşik) ve bacak hazır.
-    expect(find.text('Hazır'), findsNWidgets(2));
-    expect(find.textContaining('Toparlanıyor'), findsNWidgets(4));
+    // Doza bağlı model: yük alan her bölge (omuz, kol, sırt, göğüs, karın)
+    // dozuyla orantılı toparlanıyor; yük almayan bacak hazır.
+    expect(find.text('Hazır'), findsNWidgets(1));
+    expect(find.textContaining('Toparlanıyor'), findsNWidgets(5));
 
     await tester.tap(find.byKey(const ValueKey('recovery-region-shoulders')));
     await tester.pump();

@@ -47,6 +47,8 @@ class _CustomProgramDaySessionScreenState
   late final List<List<double?>> _actualBodyWeights;
   ExerciseMliResolver _resolver = ExerciseMliResolver();
   Map<String, double> _lastSetLoadByMuscle = <String, double>{};
+  Map<MuscleCompartment, double> _lastSetCompartmentLoad =
+      <MuscleCompartment, double>{};
   Map<String, double> _workoutLoadByMuscle = <String, double>{};
   Map<String, double> _workoutRirByMuscle = <String, double>{};
   Map<MuscleCompartment, double> _workoutCompartmentLoad =
@@ -172,12 +174,23 @@ class _CustomProgramDaySessionScreenState
     });
   }
 
-  /// Seans boyunca bir bölgenin biriken yükü (bölge bazlı) – kalibre edilmiş
-  /// tek eşik kaynağı: [evaluateMuscleLoad] (37.6 / 103.4).
-  String _feedbackForLoad(double score) => evaluateMuscleLoad(score).label;
+  /// Seans boyunca bir bölgenin biriken yükü: bölgenin alt kompartımanları
+  /// kendi MEV / doyum eşikleriyle değerlendirilir ([evaluateRegionLoad]).
+  String _feedbackForLoad(String regionKey) =>
+      _regionLabel(regionKey, _workoutCompartmentLoad);
 
-  /// Son setin bir bölgeye etkisi – aynı kalibre eşikler.
-  String _lastSetIndicator(double score) => evaluateMuscleLoad(score).label;
+  /// Son setin bir bölgeye etkisi – aynı kompartıman eşikleri.
+  String _lastSetIndicator(String regionKey) =>
+      _regionLabel(regionKey, _lastSetCompartmentLoad);
+
+  String _regionLabel(
+    String regionKey,
+    Map<MuscleCompartment, double> compartmentLoad,
+  ) {
+    final region = regionFromKey(regionKey);
+    if (region == null) return '';
+    return evaluateRegionLoad(region, compartmentLoad).label;
+  }
 
   @override
   void dispose() {
@@ -412,24 +425,26 @@ class _CustomProgramDaySessionScreenState
 
     final exerciseDetail = _resolveExerciseDetail(activeExercise);
     final mliExercise = _buildMliExercise(activeExercise, exerciseDetail);
-    final setLoad = calculateMuscleLoad(
+    final setEntry = activeExercise.isTimed
+        ? mli.WorkoutSet(
+            reps: 0,
+            rir: effort.rir,
+            durationInSeconds: targetValue,
+            extraWeightKg: effort.extraWeightKg,
+            bodyWeightKg: effort.bodyWeightKg,
+            loadKg: activeExercise.loadKg,
+          )
+        : mli.WorkoutSet(
+            reps: targetValue,
+            rir: effort.rir,
+            extraWeightKg: effort.extraWeightKg,
+            bodyWeightKg: effort.bodyWeightKg,
+            loadKg: activeExercise.loadKg,
+          );
+    final setLoad = calculateMuscleLoad(exercise: mliExercise, set: setEntry);
+    final setCompartmentLoad = calculateCompartmentLoad(
       exercise: mliExercise,
-      set: activeExercise.isTimed
-          ? mli.WorkoutSet(
-              reps: 0,
-              rir: effort.rir,
-              durationInSeconds: targetValue,
-              extraWeightKg: effort.extraWeightKg,
-              bodyWeightKg: effort.bodyWeightKg,
-              loadKg: activeExercise.loadKg,
-            )
-          : mli.WorkoutSet(
-              reps: targetValue,
-              rir: effort.rir,
-              extraWeightKg: effort.extraWeightKg,
-              bodyWeightKg: effort.bodyWeightKg,
-              loadKg: activeExercise.loadKg,
-            ),
+      set: setEntry,
     );
 
     setState(() {
@@ -439,6 +454,7 @@ class _CustomProgramDaySessionScreenState
       _actualBodyWeights[index][setIndex] = effort.bodyWeightKg;
       _lastBodyWeightKg = effort.bodyWeightKg;
       _lastSetLoadByMuscle = setLoad;
+      _lastSetCompartmentLoad = setCompartmentLoad;
     });
 
     _recalculateWorkoutLoad(day);
@@ -1070,18 +1086,23 @@ class _LoadList extends StatelessWidget {
   }
 }
 
+String _withStatus(String value, String status) =>
+    status.isEmpty ? value : '$value · $status';
+
 class _WorkoutLoadCard extends StatelessWidget {
   const _WorkoutLoadCard({required this.loads, required this.feedbackForLoad});
 
   final Map<String, double> loads;
-  final String Function(double) feedbackForLoad;
+
+  /// Bölge anahtarı → durum etiketi.
+  final String Function(String) feedbackForLoad;
 
   @override
   Widget build(BuildContext context) {
     return _LoadList(
       title: 'Kas yük sonucu',
       loads: loads,
-      valueLabel: (e) => '${e.value.round()} · ${feedbackForLoad(e.value)}',
+      valueLabel: (e) => _withStatus('${e.value.round()}', feedbackForLoad(e.key)),
     );
   }
 }
@@ -1090,14 +1111,17 @@ class _LastSetLoadCard extends StatelessWidget {
   const _LastSetLoadCard({required this.loads, required this.indicatorForLoad});
 
   final Map<String, double> loads;
-  final String Function(double) indicatorForLoad;
+
+  /// Bölge anahtarı → durum etiketi.
+  final String Function(String) indicatorForLoad;
 
   @override
   Widget build(BuildContext context) {
     return _LoadList(
       title: 'Son set etkisi',
       loads: loads,
-      valueLabel: (e) => '+${e.value.round()} · ${indicatorForLoad(e.value)}',
+      valueLabel: (e) =>
+          _withStatus('+${e.value.round()}', indicatorForLoad(e.key)),
     );
   }
 }

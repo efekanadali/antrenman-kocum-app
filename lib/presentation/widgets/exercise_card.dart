@@ -191,7 +191,7 @@ class ExerciseCard extends StatelessWidget {
     );
   }
 
-  /// Hedef metni: 17 kompartımandan en yüksek ağırlıklı ilk üçü. Kompartıman
+  /// Hedef metni: 18 kompartımandan en yüksek ağırlıklı ilk üçü. Kompartıman
   /// verisi olmayan (eski / uzak) kayıtlarda kas grubu listesine düşer.
   String _formatTargets(Exercise exercise) {
     if (exercise.compartmentWeights.isNotEmpty) {

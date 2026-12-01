@@ -27,7 +27,7 @@ void main() {
   test('derived legacy muscles aggregate compartments to region keys', () {
     final pushUp = exerciseDatabase['standard_push_up']!;
     expect(pushUp.muscles.keys.toSet(), {'chest', 'arms', 'shoulders', 'core'});
-    expect(pushUp.muscles['chest'], closeTo(0.55, 1e-9));
+    expect(pushUp.muscles['chest'], closeTo(0.62, 1e-9));
     for (final e in exerciseDatabase.values) {
       final sum = e.muscles.values.fold<double>(0, (a, b) => a + b);
       expect(sum, closeTo(1.0, 1e-9), reason: e.name);
@@ -54,7 +54,7 @@ void main() {
     expect(
       () => Exercise(
         name: 'bad',
-        difficulty: 1,
+        leverageFactor: 1,
         compartments: const {MuscleCompartment.core: 0.5},
       ),
       throwsA(isA<AssertionError>()),

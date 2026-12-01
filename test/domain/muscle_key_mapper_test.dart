@@ -126,6 +126,9 @@ void main() {
 
     test('covers every multi-compartment region', () {
       for (final region in MuscleRegion.values) {
+        // `core` anahtarı karın kompartımanının kendi firestoreKey'idir;
+        // eski `core` yükü/kaydı doğrudan karın kompartımanına gider.
+        if (region == MuscleRegion.core) continue;
         if (region.compartments.length > 1) {
           expect(
             kLegacyRegionSplit[region]!.keys.toSet(),

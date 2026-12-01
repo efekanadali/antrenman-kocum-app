@@ -153,7 +153,7 @@ class _DashboardData {
   }
 }
 
-/// Bugünün aktif program gününün 17 kompartımanlı tahmini yük dağılımı.
+/// Bugünün aktif program gününün 18 kompartımanlı tahmini yük dağılımı.
 ///
 /// Aktif program, Program sekmesindekiyle aynı kuralla (en yeni program)
 /// seçilir; bugünün günü, bu hafta bugünden önce tamamlanan seans sayısına
@@ -271,15 +271,9 @@ class _RegionStatus {
     MuscleRecoveryState state,
     DateTime now,
   ) {
-    final record = state.regions[region];
-    final readyAt = record?.readyAt;
+    final readyAt = state.regions[region]?.readyAt;
     final ready = readyAt == null || !now.isBefore(readyAt);
-    var progress = 1.0;
-    final hours = record?.recoveryHours ?? 0;
-    if (!ready && record != null && hours > 0) {
-      final elapsed = now.difference(record.lastTrainedAt).inMinutes;
-      progress = (elapsed / (hours * 60)).clamp(0.0, 1.0).toDouble();
-    }
+    final progress = ready ? 1.0 : state.regionProgressAt(region, now);
     return _RegionStatus(region, progress, ready);
   }
 }

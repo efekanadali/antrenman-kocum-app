@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/presentation/screens/exercise_detail_screen.dart';
-import 'package:calisthenics_app/presentation/screens/favorites_screen.dart';
-import 'package:calisthenics_app/presentation/screens/training_program_screen.dart';
 import 'package:calisthenics_app/presentation/screens/user_profile_screen.dart';
 import 'package:calisthenics_app/presentation/screens/athlete_profile_screen.dart';
 import 'package:calisthenics_app/presentation/screens/streak_details_screen.dart';
@@ -19,15 +17,12 @@ import 'package:calisthenics_app/presentation/screens/custom_plan_screen.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_detail_screen.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/main_swipe_shell.dart';
-import 'package:calisthenics_app/presentation/screens/training_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_history_screen.dart';
 import 'package:calisthenics_app/presentation/screens/analytics_screen.dart';
 
 class AppRoutes {
   static const String home = '/';
   static const String detail = '/detail';
-  static const String favorites = '/favorites';
-  static const String trainingProgram = '/program';
   static const String userProfile = '/profile';
   static const String workoutSession = '/workout';
   static const String workoutSummary = '/workout-summary';
@@ -36,7 +31,6 @@ class AppRoutes {
   static const String customPlan = '/custom-plan';
   static const String customProgramDetail = '/custom-program-detail';
   static const String customProgramDaySession = '/custom-program/day-session';
-  static const String trainingDaySession = '/program/day-session';
   static const String athleteProfile = '/profile/athlete';
   static const String streakDetails = '/profile/streak';
   static const String weeklyGoal = '/profile/weekly-goal';
@@ -48,8 +42,6 @@ class AppRoutes {
     home,
     workoutLibrary,
     stats,
-    trainingProgram,
-    favorites,
     userProfile,
   ];
 
@@ -97,25 +89,6 @@ class AppRoutes {
       case home:
         return _buildSlideRoute(
           page: const MainSwipeShell(),
-          settings: settings,
-        );
-      case favorites:
-        return _buildSlideRoute(
-          page: const FavoritesScreen(),
-          settings: settings,
-        );
-      case trainingProgram:
-        return _buildSlideRoute(
-          page: const TrainingProgramScreen(),
-          settings: settings,
-        );
-      case trainingDaySession:
-        final args = settings.arguments;
-        if (args is! TrainingDaySessionArgs) {
-          return _buildInvalidArgsRoute(settings);
-        }
-        return _buildSlideRoute(
-          page: TrainingDaySessionScreen(args: args),
           settings: settings,
         );
       case userProfile:

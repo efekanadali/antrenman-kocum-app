@@ -14,7 +14,9 @@ import 'package:calisthenics_app/domain/models/muscle_load_snapshot.dart';
 ///
 /// * 1: göç öncesi (yalnızca `muscles`, "koleksiyon boşsa" tohumlama)
 /// * 2: 17 kompartıman (`compartments`, `type`, `schemaVersion`)
-const int kExerciseCatalogVersion = 2;
+/// * 3: Biyomekanik Yük ve Toparlanma Modeli: 18 kompartıman (oblik ayrı),
+///   rapordaki Lf değerleri, `bodyWeightRatio`, `isIsometric`, `isoRefSec`
+const int kExerciseCatalogVersion = 3;
 
 const String kCatalogMetaCollection = 'meta';
 const String kCatalogMetaDoc = 'exercise_catalog';
@@ -35,8 +37,11 @@ Map<String, dynamic> exerciseCatalogDoc(String id, Exercise exercise) {
   return {
     'id': id,
     'name': exercise.name,
-    'difficulty': exercise.difficulty,
-    'leverageFactor': exercise.difficulty,
+    'difficulty': exercise.leverageFactor,
+    'leverageFactor': exercise.leverageFactor,
+    'bodyWeightRatio': exercise.bodyWeightRatio,
+    'isIsometric': exercise.isIsometric,
+    'isoRefSec': exercise.isoRefSec,
     'type': exercise.type.name,
     'muscles': exercise.muscles,
     'compartments': compartments.compartmentsByKey,

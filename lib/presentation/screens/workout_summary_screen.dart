@@ -37,7 +37,7 @@ class WorkoutSummaryArgs {
   final Map<String, double> muscleLoad;
   final Map<String, double> muscleRir;
 
-  /// 17 kompartıman bazında seans yükü (v2). Boşsa [muscleLoad] bölünür.
+  /// 18 kompartıman bazında seans yükü (v2). Boşsa [muscleLoad] bölünür.
   final Map<MuscleCompartment, double> compartmentLoad;
 
   /// Kompartıman bazında yük ağırlıklı ortalama RIR.
@@ -402,6 +402,10 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
                       if (i > 0) const SizedBox(height: AppSpace.lg),
                       _MuscleLoadRow(
                         muscleName: entry.key.label,
+                        evaluation: evaluateRegionLoad(
+                          entry.key,
+                          load.compartments,
+                        ),
                         load: entry.value,
                         ratio: totalMuscleLoad > 0
                             ? entry.value / totalMuscleLoad
@@ -436,12 +440,16 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
 class _MuscleLoadRow extends StatelessWidget {
   const _MuscleLoadRow({
     required this.muscleName,
+    required this.evaluation,
     required this.load,
     required this.ratio,
     this.compartments = const [],
   });
 
   final String muscleName;
+
+  /// Bölge durumu: alt kompartımanların MEV / doyum eşiklerinden türetilir.
+  final MliEvaluation evaluation;
   final double load;
   final double ratio;
 
@@ -450,7 +458,6 @@ class _MuscleLoadRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final evaluation = evaluateMuscleLoad(load);
     final Color statusColor;
     switch (evaluation.level) {
       case MliStimulusLevel.optimal:
@@ -501,7 +508,8 @@ class _MuscleLoadRow extends StatelessWidget {
             child: Text(
               [
                 for (final c in compartments)
-                  '${c.key.label} ${c.value.round()}',
+                  '${c.key.label} ${c.value.round()} '
+                      '${evaluateCompartmentLoad(c.key, c.value).label}',
               ].join('  ·  '),
               style: AppText.caption.copyWith(fontSize: 11.5),
             ),

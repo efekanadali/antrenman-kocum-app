@@ -90,7 +90,8 @@ void main() {
       expect(targetsRegion(pushUp, MuscleRegion.legs), isFalse);
       expect(targetsCompartment(pushUp, MuscleCompartment.midChest), isTrue);
       expect(targetsCompartment(pushUp, MuscleCompartment.lowerChest), isTrue);
-      expect(targetsCompartment(pullUp, MuscleCompartment.forearms), isFalse);
+      expect(targetsCompartment(pullUp, MuscleCompartment.forearms), isTrue);
+      expect(targetsCompartment(pullUp, MuscleCompartment.obliques), isFalse);
       expect(targetRegions(pushUp).first, MuscleRegion.chest);
     });
 

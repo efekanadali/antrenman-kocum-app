@@ -86,7 +86,8 @@ void main() {
     test('merges with existing compartment and region docs', () {
       final first = _session(['standard_pull_up'], t0);
       final docs = buildRecoveryWrites(incoming: first, existingDocs: {});
-      final later = t0.add(const Duration(hours: 12));
+      // Tek set barfikste kanat τ_req ≈ 9.5 sa; 4 sa sonra artık yorgunluk var.
+      final later = t0.add(const Duration(hours: 4));
       final second = _session(['standard_pull_up'], later);
       final writes = buildRecoveryWrites(incoming: second, existingDocs: docs);
 
@@ -96,11 +97,11 @@ void main() {
         second[MuscleCompartment.lats]!,
       );
       expect(lats.recoveryHours, expected.recoveryHours);
-      expect(lats.load, closeTo(
-        first[MuscleCompartment.lats]!.load +
-            second[MuscleCompartment.lats]!.load,
-        1e-9,
-      ));
+      expect(lats.fatigue, closeTo(expected.fatigue, 1e-12));
+      // Artık yorgunluk birikir: tek seansın yorgunluğundan büyüktür.
+      expect(lats.fatigue, greaterThan(second[MuscleCompartment.lats]!.fatigue));
+      // `load` son seansın MLI'ıdır ("Yeterli Çalıştı" bu seansa aittir).
+      expect(lats.load, closeTo(second[MuscleCompartment.lats]!.load, 1e-9));
       expect(MuscleRecoveryRecord.fromMap(writes['back']!), isNotNull);
     });
 

@@ -16,20 +16,21 @@
 - **Vurgu disiplini:** `AppColors.accent` YALNIZCA ana CTA butonlarında (`PrimaryButton`) ve aktif/seçili öğelerde (seçili sekme, segment, hap/filtre, bugün). Dolu `accent` yüzeylerin üzerindeki metin/ikon her zaman `AppColors.onAccent`. `AppColors.volcanic` yalnızca eski kod için `accent` takma adıdır. Durum renkleri: hazır/artış `AppColors.emerald`, toparlanıyor `AppColors.amber`. Grafiklerde seçili olmayan öğeler `AppColors.chartNeutral`.
 - **Tipografi:** Sayfa başlığı `AppText.pageTitle` (28, w600, -0.5); bölüm etiketi `SectionHeader` / `AppText.sectionLabel` (11, BÜYÜK HARF, 1.2, soluk gri). Tüm sayısal metrikler (MLI, tekrar, ağırlık, süre, yüzde) `AppText.metric*` ile ve `FontFeature.tabularFigures()` kullanılarak yazılır; fl_chart tooltip'lerinde stil açıkça tabular verilir.
 - **İkonlar & Emoji:** Arayüzde emoji KULLANILMAZ. İkonlar yalnızca anlam taşıdığında, `_outlined` varyantında, 16–20px, `textMid`/`textMuted` renkte kullanılır.
-- **Anatomik harita & halka:** Kas dağılımı `AnatomicalMuscleMap` (17 kompartıman, ön/arka) ile gösterilir: egzersiz/yük dağılımında ve seçili filtrede varsayılan `AppColors.activation` (yüksek yük tam ton, ikincil yük soluk ton), toparlanma/yorgunlukta `amber`. Hazırlık gibi tek oranlar `SegmentedRing` (varsayılan `AppColors.ring`), doğrusal ilerleme `SegmentedBar` ile çizilir.
+- **Anatomik harita & halka:** Kas dağılımı `AnatomicalMuscleMap` (18 kompartıman, ön/arka) ile gösterilir: egzersiz/yük dağılımında ve seçili filtrede varsayılan `AppColors.activation` (yüksek yük tam ton, ikincil yük soluk ton), toparlanma/yorgunlukta `amber`. Hazırlık gibi tek oranlar `SegmentedRing` (varsayılan `AppColors.ring`), doğrusal ilerleme `SegmentedBar` ile çizilir.
 - **Opaklık:** `withOpacity` kullanılmaz; `withValues(alpha:)`.
 
 ## Egzersiz Kataloğu (Faz 7)
 - `lib/domain/data/exercises/calisthenics_exercises.dart` (40) + `bodybuilding_exercises.dart` (40, `ExerciseType.bodybuilding`) → `exerciseCatalog` (80). Uygulama (repository, MLI çözümleyici, kütüphane, program oluşturucu) `exerciseCatalog`'u kullanır.
-- `exerciseDatabase` MLI golden fixture'ları ve Firestore katalog senkronizasyonu (sürüm 2) için dondurulmuş 38 hareketlik kalistenik çekirdektir; içeriği DEĞİŞTİRİLMEZ. `FakeExerciseRepository.getAllExercises()` de bu 38'i döner; 80'lik katalog `getCatalogExercises()` / `catalogExercises` ile alınır.
-- Yeni hareket eklerken: kompartıman ağırlık toplamı 1.00, her 17 kompartıman en az 2 harekette birincil kas, Türkçe açıklama `phase7_exercise_descriptions.dart` biçiminde, süreli hareketler `isTimedExercise` listesinde (`test/exercise_catalog_phase7_test.dart` doğrular).
+- `exerciseDatabase` MLI golden fixture'ları ve Firestore katalog senkronizasyonu (sürüm 3) için 38 hareketlik kalistenik çekirdektir; id kümesi DEĞİŞTİRİLMEZ. Biyomekanik değer değişince `kExerciseCatalogVersion` artırılır ve `tool/generate_mli_golden.dart` ile `mli_golden_v2.json` yeniden üretilir. `FakeExerciseRepository.getAllExercises()` de bu 38'i döner; 80'lik katalog `getCatalogExercises()` / `catalogExercises` ile alınır.
+- Yeni hareket eklerken: kompartıman ağırlık toplamı 1.00, her 18 kompartıman en az 2 harekette birincil kas, Türkçe açıklama `phase7_exercise_descriptions.dart` biçiminde, süreli hareketler `isTimedExercise` listesinde (`test/exercise_catalog_phase7_test.dart` doğrular).
 
 ## Biyomekanik Motor Kuralları
-- **Hibrit MLI Formülü:**
-  - Kalistenik: `MLI = Hacim × Lf × (1 + Ek_Ağırlık / Vücut_Ağırlığı) × M_rating`
-  - Vücut Geliştirme: `MLI = Set × Tekrar × (Kaldırılan_Ağırlık / Vücut_Ağırlığı) × Lf_bb × M_rating`
-- **İzometrik Eşdeğerlik:** `1 saniye statik tutuş = 0.5 tekrar` (süre bazlı egzersizlerde tekrar yerine saniye gösterilir).
-- **Kas Kompartımanları:** Toplam kas ağırlığı her egzersiz için tam `1.00` olmalıdır.
+- Kaynak: "Biyomekanik Yük ve Toparlanma Modeli" raporu. 80 hareketin `leverageFactor`, `bodyWeightRatio`, `isIsometric`, `isoRefSec` ve kompartıman ağırlıkları rapordan birebir aktarılmıştır.
+- **Birleşik MLI (set başına):** `MLI_set = 10 × ((W_ext + α_BW × BW) / BW) × Lf × N_eq^0.70 × e^(−0.14 × max(0, RIR))` (`mli_calculator.dart`). `W_ext` vücut geliştirmede `loadKg`, kalistenikte `extraWeightKg`; BW yoksa 75 kg.
+- **İzometrik Eşdeğerlik:** `N_eq = süre / isoRefSec` (yoksa 3.5 sn). Süreli setlerde `rir` tükenişe kalan saniyedir ve `effectiveRir` ile 0–4 RIR ölçeğine çevrilir.
+- **Kas Kompartımanları:** 6 ana grup altında 18 alt kompartıman (Karın bölgesi = `core` + `obliques`). Toplam kas ağırlığı her egzersiz için tam `1.00` olmalıdır. Eşikler (`MLI_MEV`, `MLI_sat`, `τ_base`): `lib/domain/data/compartment_thresholds.dart`.
+- **Doza bağlı toparlanma:** `F = min(1, F_prev + MLI_i / MLI_sat_i)`, `τ_req = τ_base × F^0.80`, `R(t) = 100 × (1 − F × max(0, 1 − t/τ_req))`, "Yeterli Çalıştı" ⇔ `MLI_i ≥ MLI_MEV_i` (`recovery_calculator.dart`). Eski kayıtlarda `fatigue` yoksa 1.0 (doğrusal) kabul edilir.
+- **Uyaran sınıflandırması:** Yetersiz `MLI_i < MEV_i`, Optimal `MEV_i ≤ MLI_i ≤ sat_i`, Aşırı Yük `MLI_i > sat_i` (`evaluateCompartmentLoad`). Bölge etiketi alt kompartımanlarından türetilir: biri doyumu aşarsa Aşırı Yük, değilse biri MEV'e ulaşırsa Optimal (`evaluateRegionLoad`). Sabit bölge eşiği kullanılmaz.
 
 ## Kod Kalitesi & Doğrulama
 - `build()` metotları içinde asla `FutureBuilder` veya veritabanı sorgusu çağrılmaz; veriler önbellekli Riverpod provider'larından okunur.

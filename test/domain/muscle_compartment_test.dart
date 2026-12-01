@@ -31,8 +31,8 @@ void main() {
   });
 
   group('MuscleCompartment', () {
-    test('has exactly 17 values', () {
-      expect(MuscleCompartment.values, hasLength(17));
+    test('has exactly 18 values (6 ana grup altında)', () {
+      expect(MuscleCompartment.values, hasLength(18));
     });
 
     test('firestoreKey values match the plan and are unique', () {
@@ -54,14 +54,15 @@ void main() {
         MuscleCompartment.glutes: 'glutes',
         MuscleCompartment.calves: 'calves',
         MuscleCompartment.core: 'core',
+        MuscleCompartment.obliques: 'obliques',
       };
       for (final c in MuscleCompartment.values) {
         expect(c.firestoreKey, expected[c], reason: c.name);
       }
       final keys = MuscleCompartment.values.map((c) => c.firestoreKey);
-      expect(keys.toSet(), hasLength(17));
+      expect(keys.toSet(), hasLength(18));
       final labels = MuscleCompartment.values.map((c) => c.label);
-      expect(labels.toSet(), hasLength(17));
+      expect(labels.toSet(), hasLength(18));
     });
 
     test('fromFirestoreKey round-trips and rejects unknown keys', () {
@@ -95,7 +96,7 @@ void main() {
           MuscleCompartment.triceps,
           MuscleCompartment.forearms,
         ],
-        MuscleRegion.core: [MuscleCompartment.core],
+        MuscleRegion.core: [MuscleCompartment.core, MuscleCompartment.obliques],
         MuscleRegion.legs: [
           MuscleCompartment.quads,
           MuscleCompartment.hamstrings,
@@ -109,28 +110,6 @@ void main() {
           expected[region]!.toSet(),
           reason: region.name,
         );
-      }
-    });
-
-    test('recoverySizeFactor matches the approved values', () {
-      const small = {
-        MuscleCompartment.biceps,
-        MuscleCompartment.forearms,
-        MuscleCompartment.calves,
-        MuscleCompartment.lateralDeltoid,
-      };
-      const large = {
-        MuscleCompartment.quads,
-        MuscleCompartment.hamstrings,
-        MuscleCompartment.lowerBack,
-      };
-      for (final c in MuscleCompartment.values) {
-        final expected = small.contains(c)
-            ? 0.85
-            : large.contains(c)
-                ? 1.10
-                : 1.0;
-        expect(c.recoverySizeFactor, expected, reason: c.name);
       }
     });
   });

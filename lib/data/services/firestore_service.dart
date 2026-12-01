@@ -286,7 +286,7 @@ class FirestoreService {
   }
 
   // 8. Kas Toparlanma Durumu (users/{uid}/muscle_recovery/{id})
-  /// Seans sonrası kompartıman kayıtlarını (17 id) ve eski sürümler için
+  /// Seans sonrası kompartıman kayıtlarını (18 id) ve eski sürümler için
   /// bölge kayıtlarını (6 id) mevcut dokümanlarla birleştirerek yazar.
   /// Ayrıntı: [buildRecoveryWrites].
   Future<void> saveSessionRecovery(

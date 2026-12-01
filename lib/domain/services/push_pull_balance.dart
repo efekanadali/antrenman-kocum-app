@@ -1,6 +1,6 @@
 // lib/domain/services/push_pull_balance.dart
 //
-// İtiş / çekiş dengesi – 17 kompartıman üzerinden açık sınıflandırma.
+// İtiş / çekiş dengesi – 18 kompartıman üzerinden açık sınıflandırma.
 
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 
@@ -14,7 +14,7 @@ enum MovementPattern { push, pull, neutral }
 ///   (diz ekstansiyonu); baldır (plantar fleksiyon).
 /// * ÇEKİŞ (pull): yük vücuda doğru çekilir / arka zincir: lats, üst sırt /
 ///   trapez, bel, arka omuz, biseps, ön kol (kavrama), hamstring, kalça.
-/// * NÖTR: karın (stabilizasyon; dengeye katılmaz).
+/// * NÖTR: karın ve oblik (stabilizasyon; dengeye katılmaz).
 MovementPattern movementPatternOf(MuscleCompartment compartment) {
   switch (compartment) {
     case MuscleCompartment.upperChest:
@@ -36,6 +36,7 @@ MovementPattern movementPatternOf(MuscleCompartment compartment) {
     case MuscleCompartment.glutes:
       return MovementPattern.pull;
     case MuscleCompartment.core:
+    case MuscleCompartment.obliques:
       return MovementPattern.neutral;
   }
 }

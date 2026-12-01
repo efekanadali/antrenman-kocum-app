@@ -4,7 +4,7 @@
 //
 // Farklı kaynaklardan gelen anahtarlar (eski İngilizce bölge adları, Türkçe
 // etiketler — aksanlı/aksansız —, kompartıman `firestoreKey` / camelCase
-// adları) burada 6 ana [MuscleRegion]'a veya 17 [MuscleCompartment]'a
+// adları) burada 6 ana [MuscleRegion]'a veya 18 [MuscleCompartment]'a
 // çevrilir. Eski bölge anahtarları (ör. `chest`) için yük, sabit
 // [kLegacyRegionSplit] tablosuna göre kompartımanlara bölünür.
 
@@ -59,6 +59,8 @@ const Map<String, MuscleCompartment> _compartmentSynonyms = {
   'baldır': MuscleCompartment.calves,
   'abs': MuscleCompartment.core,
   'karın': MuscleCompartment.core,
+  'oblique': MuscleCompartment.obliques,
+  'oblikler': MuscleCompartment.obliques,
   'rear_shoulders': MuscleCompartment.posteriorDeltoid,
   'rear_delts': MuscleCompartment.posteriorDeltoid,
   'ön kol': MuscleCompartment.forearms,
@@ -84,7 +86,9 @@ const Map<String, MuscleRegion> _legacyRegionKeys = {
 /// Eski bölge anahtarlarının kompartımanlara bölünme oranları.
 /// Her satırın toplamı tam olarak 1.00'dır.
 ///
-/// `core` bölgesi tek kompartımandan oluştuğu için doğrudan eşlenir.
+/// `core` bölgesi bölünmez: `core` anahtarı karın kompartımanının kendi
+/// `firestoreKey`'idir, eski karın yükleri/kayıtları doğrudan ona gider
+/// (oblikler yalnızca 18 kompartımanlı veride ayrı tutulur).
 const Map<MuscleRegion, Map<MuscleCompartment, double>> kLegacyRegionSplit = {
   MuscleRegion.chest: {
     MuscleCompartment.midChest: 0.50,

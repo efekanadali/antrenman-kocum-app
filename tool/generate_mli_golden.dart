@@ -1,7 +1,7 @@
 // tool/generate_mli_golden.dart
 //
-// 17 kompartımanlı modelin golden fixture'ını (v2) mevcut koddan (yeniden)
-// üretir. v1 (test/fixtures/mli_golden_v1.json) göç öncesi modelin
+// 18 kompartımanlı modelin golden fixture'ını (mli_golden_v2.json) mevcut
+// koddan (yeniden) üretir. v1 (test/fixtures/mli_golden_v1.json) göç öncesi modelin
 // dondurulmuş tarihsel referansıdır; bu araç onu DEĞİŞTİRMEZ.
 //
 // Kullanım (proje kökünden):

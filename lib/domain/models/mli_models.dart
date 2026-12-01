@@ -11,27 +11,58 @@ bool compartmentWeightsSumToOne(Map<MuscleCompartment, double> weights) {
   return (sum - 1.0).abs() <= kCompartmentWeightSumTolerance;
 }
 
+/// Biyomekanik Yük ve Toparlanma Modeli'nde izometrik referans katsayısı
+/// verilmemiş bir tutuş için varsayılan `κ_iso` (saniye / eşdeğer tekrar).
+const double kDefaultIsoRefSec = 3.5;
+
 /// MLI hesaplamasında kullanılan biyomekanik egzersiz modeli.
 class Exercise {
   Exercise({
     required this.name,
-    required this.difficulty,
+    required this.leverageFactor,
     required this.compartments,
     this.type = ExerciseType.calisthenics,
-  }) : assert(
+    double? bodyWeightRatio,
+    this.isIsometric = false,
+    this.isoRefSec,
+  })  : bodyWeightRatio = bodyWeightRatio ??
+            (type == ExerciseType.bodybuilding ? 0.0 : 1.0),
+        assert(
           compartmentWeightsSumToOne(compartments),
           'Compartment weights of "$name" must sum to 1.00',
+        ),
+        assert(
+          isoRefSec == null || isoRefSec > 0,
+          'isoRefSec of "$name" must be positive',
         );
 
   final String name;
 
-  /// Kaldıraç / zorluk katsayısı (Lf). Vücut geliştirmede `Lf_bb`.
-  final double difficulty;
+  /// Biyomekanik kaldıraç faktörü `Lf` (desteklenen kütle oranı, moment kolu
+  /// ve stabilizasyon talebi tek katsayıda).
+  final double leverageFactor;
 
-  /// 17 kas kompartımanı üzerindeki ağırlık dağılımı (toplam = 1.00).
+  /// Geriye dönük ad: [leverageFactor].
+  double get difficulty => leverageFactor;
+
+  /// Harekete katılan vücut kütlesi oranı `α_BW` (bodyWeightRatio).
+  ///
+  /// Vücut ağırlığı hareketlerinde 1.0, saf izolasyon / makine hareketlerinde
+  /// 0.0, serbest ağırlıklı bileşik hareketlerde ara değer (ör. Back Squat
+  /// 0.88). Verilmezse kalistenikte 1.0, vücut geliştirmede 0.0'dır.
+  final double bodyWeightRatio;
+
+  /// Süreli (izometrik) tutuş mu? `true` ise `N_eq = süre / κ_iso`.
+  final bool isIsometric;
+
+  /// İzometrik referans katsayısı `κ_iso` (saniye / eşdeğer tekrar).
+  /// `null` ise [kDefaultIsoRefSec] kullanılır.
+  final double? isoRefSec;
+
+  /// 18 kas kompartımanı üzerindeki ağırlık dağılımı (toplam = 1.00).
   final Map<MuscleCompartment, double> compartments;
 
-  /// Hangi MLI formülünün kullanılacağı.
+  /// Egzersiz türü (kütüphane sekmesi ve varsayılan [bodyWeightRatio]).
   final ExerciseType type;
 
   /// Eski (bölge seviyesindeki) kas ağırlıkları: [compartments] 6 ana bölgeye

@@ -65,13 +65,13 @@ void main() {
       }
     });
 
-    test('17 kompartımanın her biri en az 2 harekette birincil kastır', () {
+    test('18 kompartımanın her biri en az 2 harekette birincil kastır', () {
       final counts = <MuscleCompartment, int>{};
       for (final e in exerciseCatalog.values) {
         final p = _primaryOf(e);
         counts[p] = (counts[p] ?? 0) + 1;
       }
-      expect(MuscleCompartment.values, hasLength(17));
+      expect(MuscleCompartment.values, hasLength(18));
       for (final c in MuscleCompartment.values) {
         expect(counts[c] ?? 0, greaterThanOrEqualTo(2), reason: c.name);
       }

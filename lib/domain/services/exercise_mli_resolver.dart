@@ -74,9 +74,12 @@ class ExerciseMliResolver {
     if (libraryExercise != null) {
       return mli.Exercise(
         name: source.exerciseName,
-        difficulty: libraryExercise.difficulty,
+        leverageFactor: libraryExercise.leverageFactor,
         compartments: libraryExercise.compartments,
         type: libraryExercise.type,
+        bodyWeightRatio: libraryExercise.bodyWeightRatio,
+        isIsometric: libraryExercise.isIsometric,
+        isoRefSec: libraryExercise.isoRefSec,
       );
     }
 
@@ -87,10 +90,14 @@ class ExerciseMliResolver {
     String name,
     Map<MuscleCompartment, double> compartments,
   ) {
-    return mli.Exercise(name: name, difficulty: 1.0, compartments: compartments);
+    return mli.Exercise(
+      name: name,
+      leverageFactor: 1.0,
+      compartments: compartments,
+    );
   }
 
-  /// Kütüphanede bulunmayan hareketler için ada göre 17 kompartımanlı şablon
+  /// Kütüphanede bulunmayan hareketler için ada göre 18 kompartımanlı şablon
   /// (her şablonun toplamı 1.00).
   mli.Exercise _inferFromName(CustomProgramExercise source) {
     final normalized = _normalize(source.exerciseName);
@@ -214,13 +221,16 @@ class ExerciseMliResolver {
     }
 
     final leverageFactor =
-        resolvedLibrary?.difficulty ?? _difficultyCoefficient(detail);
+        resolvedLibrary?.leverageFactor ?? _difficultyCoefficient(detail);
 
     return mli.Exercise(
       name: source.exerciseName,
-      difficulty: leverageFactor,
+      leverageFactor: leverageFactor,
       compartments: compartments,
       type: resolvedLibrary?.type ?? ExerciseType.calisthenics,
+      bodyWeightRatio: resolvedLibrary?.bodyWeightRatio,
+      isIsometric: resolvedLibrary?.isIsometric ?? source.isTimed,
+      isoRefSec: resolvedLibrary?.isoRefSec,
     );
   }
 }

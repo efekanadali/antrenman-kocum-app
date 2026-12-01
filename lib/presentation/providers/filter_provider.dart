@@ -8,7 +8,7 @@ import 'package:calisthenics_app/domain/enums/exercise_level.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 
 // 1. Filtre durumunu tutan, değişmez (immutable) state sınıfı.
-//    Kas filtresi 6 bölge + 17 kompartıman üzerinden çalışır
+//    Kas filtresi 6 bölge + 18 kompartıman üzerinden çalışır
 //    (bkz. domain/services/muscle_filter.dart).
 class FilterState {
   final ExerciseLevel? level;

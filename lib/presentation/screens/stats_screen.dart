@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/domain/data/program_templates.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/screens/home_screen.dart';
@@ -251,19 +252,25 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               duration: '35-45 dk',
               location: 'Ev & Park',
               icon: Icons.home_outlined,
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.trainingProgram),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.customProgramDetail,
+                arguments: homeProgramTemplate,
+              ),
             ),
             const SizedBox(height: 12.0),
             _ProgramTypeCard(
               title: 'Spor Salonu',
-              subtitle: 'Barfiks barı, paralel bar ve ağırlık yeleği odaklı.',
+              subtitle: 'Barfiks barı, paralel bar ve serbest ağırlık birleşimi.',
               schedule: '3 Gün / Hafta',
               duration: '45-60 dk',
               location: 'Spor Salonu',
               icon: Icons.fitness_center_outlined,
-              onTap: () =>
-                  Navigator.pushNamed(context, AppRoutes.trainingProgram),
+              onTap: () => Navigator.pushNamed(
+                context,
+                AppRoutes.customProgramDetail,
+                arguments: gymProgramTemplate,
+              ),
             ),
           ],
         ),

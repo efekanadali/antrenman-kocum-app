@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/domain/data/program_templates.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
@@ -46,7 +47,7 @@ class CustomProgramDetailScreen extends ConsumerWidget {
 
   /// Programın 6 ana bölgeye göre set ve etki dağılımı.
   ///
-  /// 17 kompartıman ağırlıkları bölgelere toplanır; bir hareket, bölge payı
+  /// 18 kompartıman ağırlıkları bölgelere toplanır; bir hareket, bölge payı
   /// en az %15 ise o bölgeye set katkısı yapar. Etki puanı (1–5), bölge
   /// payının set ağırlıklı ortalamasıdır.
   Map<MuscleRegion, _MuscleSummary> _buildMuscleSummaries(
@@ -128,7 +129,9 @@ class CustomProgramDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 3.0),
               Text(
-                'Özel Program Mimarisi & Gün Dağılımı',
+                isProgramTemplate(program)
+                    ? 'Hazır Şablon · 80 hareketlik katalogdan'
+                    : 'Özel Program Mimarisi & Gün Dağılımı',
                 style: TextStyle(
                   color: AppColors.textMid,
                   fontSize: 13.0,
@@ -396,7 +399,7 @@ class CustomProgramDetailScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4.0),
                         Text(
-                          'Her bölge için toplam set ve etki puanı (17 kompartımandan).',
+                          'Her bölge için toplam set ve etki puanı (18 kompartımandan).',
                           style: TextStyle(
                             color: AppColors.textMid,
                             fontSize: 12.0,

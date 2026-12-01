@@ -1,104 +1,107 @@
-import 'package:calisthenics_app/domain/enums/exercise_type.dart';
+import 'dart:math' as math;
+
+import 'package:calisthenics_app/domain/data/compartment_thresholds.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/mli_models.dart';
 
-double _dynamicRirFactor(int rir) {
-  return 1 + (10 - rir) / 10;
-}
+// ─── Birleşik Muscular Load Index (MLI) ───────────────────────────────────────
+//
+// "Biyomekanik Yük ve Toparlanma Modeli" raporundaki set başına formül:
+//
+//   MLI_set = K × ((W_ext + α_BW × BW) / BW) × Lf × N_eq^0.70 × e^(−0.14 × max(0, RIR))
+//
+//  * K = 10 ölçek sabiti (çıktıyı okunabilir 0–200 bandına oturtur),
+//  * W_ext dış yük (kg), BW vücut ağırlığı (kg), α_BW bodyWeightRatio,
+//  * Lf leverageFactor,
+//  * N_eq: dinamikte tekrar, izometrikte `süre / κ_iso` (κ_iso = isoRefSec,
+//    yoksa 3.5 sn),
+//  * 0.70 hacim azalan verim üssü, 0.14 Helms–Zourdos RIR katsayısı.
 
-double _staticMsirFactor(int secondsInReserve) {
-  if (secondsInReserve <= 0) {
-    return 1.05;
-  }
-  if (secondsInReserve <= 3) {
-    return 1.0;
-  }
-  if (secondsInReserve <= 6) {
-    return 0.8;
-  }
-  return 0.6;
-}
+/// Ölçek sabiti `K`.
+const double kMliScale = 10.0;
 
-/// MLI = reps x C x (1 + (10 - RIR) / 10)
-///
-/// Backward compatibility icin reps parametresi de desteklenir.
-double calculateMLI({
-  double? volume,
-  int? reps,
-  required double difficulty,
-  required int rir,
-  double weightMultiplier = 1.0,
-}) {
-  final resolvedVolume = volume ?? reps?.toDouble();
-  if (resolvedVolume == null) {
-    throw ArgumentError('Either volume or reps must be provided.');
-  }
+/// Hacim azalan verim üssü.
+const double kMliVolumeExponent = 0.70;
 
-  return resolvedVolume *
-      difficulty *
-      _dynamicRirFactor(rir) *
-      weightMultiplier;
-}
+/// RIR şiddet çarpanının üstel katsayısı.
+const double kMliRirDecay = 0.14;
 
-/// Statik model: (sure * 0.5) x C x M_SIR
-double calculateStaticMLI({
-  required int durationInSeconds,
-  required double difficulty,
-  required int secondsInReserve,
-  double weightMultiplier = 1.0,
-}) {
-  final volume = durationInSeconds * 0.5;
-  return volume *
-      difficulty *
-      _staticMsirFactor(secondsInReserve) *
-      weightMultiplier;
-}
-
-/// Vücut geliştirme formülünde vücut ağırlığı bilinmiyorsa kullanılan
-/// referans vücut ağırlığı (kg).
+/// Vücut ağırlığı bilinmiyorsa kullanılan referans vücut ağırlığı (kg).
 const double kDefaultBodyWeightKg = 75.0;
 
-/// Vücut geliştirme seti için göreli yük oranı `loadKg / bodyWeightKg`.
+/// Helms–Zourdos RIR şiddet çarpanı `e^(−0.14 × max(0, RIR))`
+/// (RIR 0 → 1.000, 1 → 0.869, 2 → 0.756, 3 → 0.657, 4 → 0.571, 5 → 0.497).
+double rirIntensityFactor(double rir) =>
+    math.exp(-kMliRirDecay * math.max(0.0, rir));
+
+/// Setin MLI formülünde kullanılan RIR değeri.
 ///
-/// * `loadKg` null veya ≤ 0 ise oran 0 kabul edilir → set MLI'ı 0 olur
-///   (kaldırılan ağırlık bilinmeden mekanik yük tahmin edilmez).
-/// * `bodyWeightKg` null veya ≤ 0 ise [kDefaultBodyWeightKg] kullanılır.
-double bodybuildingLoadRatio(WorkoutSet set) {
-  final load = set.loadKg;
-  if (load == null || load <= 0) return 0.0;
-  final bw = set.bodyWeightKg;
-  final bodyWeight = (bw == null || bw <= 0) ? kDefaultBodyWeightKg : bw;
-  return load / bodyWeight;
+/// Süreli (izometrik) setlerde arayüz `rir` alanına "tükenişe kalan saniye"
+/// yazar; bu değer dinamik RIR ölçeğine (0–4) normalize edilir:
+/// ≤0 sn → 0, 1–3 sn → 2, 4–6 sn → 3, 7+ sn → 4.
+double effectiveRir(WorkoutSet set) {
+  if (set.durationInSeconds == null) {
+    return set.rir.toDouble();
+  }
+  final secondsInReserve = set.rir;
+  if (secondsInReserve <= 0) return 0.0;
+  if (secondsInReserve <= 3) return 2.0;
+  if (secondsInReserve <= 6) return 3.0;
+  return 4.0;
 }
 
-/// Tek bir setin ham MLI skorunu (kas ağırlıklarıyla çarpılmadan önce) hesaplar.
+/// Setin vücut ağırlığı (kg); bilinmiyorsa [kDefaultBodyWeightKg].
+double setBodyWeightKg(WorkoutSet set) {
+  final bw = set.bodyWeightKg;
+  return (bw == null || bw <= 0) ? kDefaultBodyWeightKg : bw;
+}
+
+/// Setin dış yükü `W_ext` (kg): vücut geliştirmede kaldırılan toplam yük
+/// (`loadKg`; çift dambıl/kabloda iki elin toplamı), kalistenikte ek yük
+/// (`extraWeightKg`: yelek, kemer). İkisi de yoksa 0.
+double setExternalWeightKg(WorkoutSet set) {
+  final load = set.loadKg;
+  if (load != null && load > 0) return load;
+  return set.extraWeightKg > 0 ? set.extraWeightKg : 0.0;
+}
+
+/// Vücut ağırlığına normalize efektif yük `(W_ext + α_BW × BW) / BW`.
+double effectiveLoadRatio({
+  required Exercise exercise,
+  required WorkoutSet set,
+}) {
+  final bw = setBodyWeightKg(set);
+  return (setExternalWeightKg(set) + exercise.bodyWeightRatio * bw) / bw;
+}
+
+/// Dinamik–izometrik eşdeğer tekrar `N_eq`.
 ///
-/// * Kalistenik (varsayılan) – göç öncesi formülle BİREBİR aynıdır:
-///   dinamik `Hacim × Lf × RIR_faktörü × W_m`, statik
-///   `(sn × 0.5) × Lf × M_SIR × W_m`.
-/// * Vücut geliştirme – `Hacim × (loadKg / bodyWeightKg) × Lf_bb × RIR_faktörü`;
-///   statikte hacim yine `sn × 0.5` ve RIR faktörü yerine M_SIR kullanılır.
-///   Ek ağırlık çarpanı (W_m) uygulanmaz: dış yük zaten `loadKg`'dir.
+/// İzometrik harekette (veya süreli girilmiş sette) `süre / κ_iso`,
+/// dinamikte tekrar sayısı.
+double equivalentReps({required Exercise exercise, required WorkoutSet set}) {
+  final duration = set.durationInSeconds;
+  if (duration != null && (exercise.isIsometric || set.reps <= 0)) {
+    return duration / (exercise.isoRefSec ?? kDefaultIsoRefSec);
+  }
+  if (exercise.isIsometric && duration == null) {
+    // Süre bilinmeyen izometrik set: tekrar alanı saniye kabul edilir.
+    return set.reps / (exercise.isoRefSec ?? kDefaultIsoRefSec);
+  }
+  return set.reps.toDouble();
+}
+
+/// Tek bir setin ham MLI skoru (kompartıman ağırlıklarıyla çarpılmadan önce).
 double calculateSetMli({
   required Exercise exercise,
   required WorkoutSet set,
 }) {
-  final weightMultiplier = exercise.type == ExerciseType.bodybuilding
-      ? bodybuildingLoadRatio(set)
-      : set.weightMultiplier;
-  return set.durationInSeconds != null
-      ? calculateStaticMLI(
-          durationInSeconds: set.durationInSeconds!,
-          difficulty: exercise.difficulty,
-          secondsInReserve: set.rir,
-          weightMultiplier: weightMultiplier,
-        )
-      : calculateMLI(
-          volume: set.volume,
-          difficulty: exercise.difficulty,
-          rir: set.rir,
-          weightMultiplier: weightMultiplier,
-        );
+  final nEq = equivalentReps(exercise: exercise, set: set);
+  if (nEq <= 0) return 0.0;
+  return kMliScale *
+      effectiveLoadRatio(exercise: exercise, set: set) *
+      exercise.leverageFactor *
+      math.pow(nEq, kMliVolumeExponent) *
+      rirIntensityFactor(effectiveRir(set));
 }
 
 /// Tek bir setin kompartıman bazlı yükü: `setMli × kompartıman_ağırlığı`.
@@ -165,6 +168,12 @@ Map<String, double> calculateWorkoutLoad(List<ExerciseWorkoutEntry> entries) {
 }
 
 // ─── Yük Eşik Değerlendirmesi ─────────────────────────────────────────────────
+//
+// Sınıflandırma, rapordaki 18 alt kompartıman eşik tablosuna dayanır
+// (`compartment_thresholds.dart`):
+//   MLI_i <  MLI_MEV_i               → Yetersiz  (bakım / eşik altı)
+//   MLI_MEV_i ≤ MLI_i ≤ MLI_sat_i    → Optimal   (etkili gelişim aralığı)
+//   MLI_i >  MLI_sat_i               → Aşırı Yük (seans MRV aşımı)
 
 enum MliStimulusLevel {
   understimulated,
@@ -182,53 +191,60 @@ class MliEvaluation {
   final MliStimulusLevel level;
   final String label;
   final String description;
+
+  static const understimulated = MliEvaluation(
+    level: MliStimulusLevel.understimulated,
+    label: 'Yetersiz',
+    description: 'Yeterli uyaran eşiğinin (MEV) altında; bakım düzeyi.',
+  );
+
+  static const optimal = MliEvaluation(
+    level: MliStimulusLevel.optimal,
+    label: 'Optimal',
+    description: 'MEV ile seans doyum eşiği arasında; etkili gelişim aralığı.',
+  );
+
+  static const overload = MliEvaluation(
+    level: MliStimulusLevel.overload,
+    label: 'Aşırı Yük',
+    description: 'Seans doyum eşiği aşıldı (seans MRV aşımı).',
+  );
+
+  static MliEvaluation of(MliStimulusLevel level) => switch (level) {
+        MliStimulusLevel.understimulated => understimulated,
+        MliStimulusLevel.optimal => optimal,
+        MliStimulusLevel.overload => overload,
+      };
 }
 
-/// Göç öncesi (ağırlık toplamı ≈ 2.2) eşikler – yalnızca kalibrasyon referansı.
-const double kLegacyUnderstimulatedThreshold = 80.0;
-const double kLegacyOverloadThreshold = 220.0;
+/// Tek bir alt kompartımanın seans MLI'ını kendi eşikleriyle değerlendirir.
+MliEvaluation evaluateCompartmentLoad(
+  MuscleCompartment compartment,
+  double load,
+) {
+  final t = compartment.threshold;
+  if (load < t.mevMli) return MliEvaluation.understimulated;
+  if (load <= t.saturationMli) return MliEvaluation.optimal;
+  return MliEvaluation.overload;
+}
 
-/// Kompartıman ağırlıklarının 1.00'a normalize edilmesiyle bölge yükleri
-/// küçüldüğü için eşikler aynı oranda ölçeklenmiştir.
+/// Bir ana bölgenin durumunu alt kompartımanlarından türetir; böylece bölge
+/// etiketi kompartıman etiketleriyle hiçbir zaman çelişmez:
+///  * herhangi bir kompartıman doyum eşiğini aştıysa → Aşırı Yük,
+///  * değilse herhangi biri MEV'e ulaştıysa → Optimal,
+///  * aksi halde → Yetersiz.
 ///
-/// Türetme (bkz. test/domain/threshold_calibration_test.dart):
-/// `test/fixtures/mli_golden_v1.json`'daki 48 vakanın her biri için birincil
-/// bölgede `yeni_yük / eski_yük` oranı alınır (ham set MLI aynı olduğundan
-/// oran = yeni bölge ağırlığı / eski bölge ağırlık toplamı). Bu oranların
-/// medyanı **0.47**'dir:
-///  * 80  × 0.47 = 37.6
-///  * 220 × 0.47 = 103.4
-const double kMliCalibrationScale = 0.47;
-
-/// Bölge yükü bu değerin altında → Yetersiz.
-const double kMliUnderstimulatedThreshold = 37.6;
-
-/// Bölge yükü bu değerin üstünde → Aşırı Yük.
-const double kMliOverloadThreshold = 103.4;
-
-/// Tek bir ana bölgenin (kompartımanlar toplamı) seans MLI skorunu
-/// değerlendirir.
-/// < 37.6        → Yetersiz (hipertrofi eşiği altı)
-/// 37.6 – 103.4  → Optimal
-/// > 103.4       → Aşırı Yük
-MliEvaluation evaluateMuscleLoad(double score) {
-  if (score < kMliUnderstimulatedThreshold) {
-    return const MliEvaluation(
-      level: MliStimulusLevel.understimulated,
-      label: 'Yetersiz',
-      description: 'Hipertrofi eşiğinin altında kalan uyarı.',
-    );
-  } else if (score <= kMliOverloadThreshold) {
-    return const MliEvaluation(
-      level: MliStimulusLevel.optimal,
-      label: 'Optimal',
-      description: 'Gelişim için ideal mekanik gerilim aralığı.',
-    );
-  } else {
-    return const MliEvaluation(
-      level: MliStimulusLevel.overload,
-      label: 'Aşırı Yük',
-      description: 'Toparlanmayı zorlaştırabilecek yüksek hacim / aşırı yük.',
-    );
+/// [compartmentLoads] tüm seansın kompartıman yükleri olabilir; yalnızca
+/// [region]'a ait olanlar dikkate alınır.
+MliEvaluation evaluateRegionLoad(
+  MuscleRegion region,
+  Map<MuscleCompartment, double> compartmentLoads,
+) {
+  var level = MliStimulusLevel.understimulated;
+  for (final c in region.compartments) {
+    final current = evaluateCompartmentLoad(c, compartmentLoads[c] ?? 0).level;
+    if (current == MliStimulusLevel.overload) return MliEvaluation.overload;
+    if (current == MliStimulusLevel.optimal) level = MliStimulusLevel.optimal;
   }
+  return MliEvaluation.of(level);
 }

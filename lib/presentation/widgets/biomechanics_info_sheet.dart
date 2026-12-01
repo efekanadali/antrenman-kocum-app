@@ -8,7 +8,7 @@ import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 enum BiomechanicsTopic {
   all('Tümü'),
   mli('MLI Formülü'),
-  recovery('RIR Toparlanma');
+  recovery('Toparlanma');
 
   const BiomechanicsTopic(this.label);
   final String label;
@@ -189,7 +189,7 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
-            'MLI = Set × Tekrar × Kaldıraç Zorluk Katsayısı',
+            'MLI_set = 10 × (Ek Yük + α·VA) / VA × Lf × N^0.70 × e^(−0.14·RIR)',
             style: TextStyle(
               color: AppColors.textHigh,
               fontSize: 13,
@@ -200,8 +200,10 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
         ),
         const SizedBox(height: AppSpace.md),
         Text(
-          '• Statik tutuşlarda süre: Süre (sn) ÷ 2 olarak hesaba katılır.\n'
-          '• Ek ağırlık eklendiğinde: (1 + Ek Ağırlık ÷ Vücut Ağırlığı) çarpanı uygulanır.',
+          '• VA vücut ağırlığı, α harekete katılan vücut kütlesi oranıdır (şınav/barfiks 1.0, makine 0.0).\n'
+          '• N dinamikte tekrar, izometrikte süre ÷ hareketin referans saniyesidir (ör. plank 4 sn).\n'
+          '• 0.70 üssü yüksek tekrarlı hafif setlerin yükü şişirmesini önler.\n'
+          '• Set yükü 18 alt kas bölgesine hareketin ağırlıklarıyla (toplam 1.00) dağıtılır.',
           style: TextStyle(
             color: AppColors.textMid,
             fontSize: 13,
@@ -225,25 +227,25 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
         const SizedBox(height: AppSpace.sm),
         _buildLeverageRow(
           'Eğimli Şınav (Incline)',
-          '0.70×',
+          '0.45×',
           'Vücut ağırlığının ~%45\'i taşınır',
         ),
         const Hairline(),
         _buildLeverageRow(
           'Standart Şınav',
-          '1.00×',
+          '0.69×',
           'Vücut ağırlığının ~%64\'ü taşınır',
         ),
         const Hairline(),
         _buildLeverageRow(
           'Dips & Barfiks',
-          '1.30×',
+          '1.00×',
           'Tüm vücut kütlesi yerçekimine karşı çekilir',
         ),
         const Hairline(),
         _buildLeverageRow(
-          'Planche / Front Lever',
-          '1.80–2.20×',
+          'Tuck Planche / Front Lever Raise',
+          '1.35–1.40×',
           'Moment kolu uzar, kas gerilimi katlanır',
         ),
       ],
@@ -281,13 +283,15 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'RIR Tabanlı Kas Toparlanması (Recovery)',
+          'Doza Bağlı Kas Toparlanması (Recovery)',
           style: AppText.cardTitle,
         ),
         const SizedBox(height: AppSpace.md),
         Text(
-          'RIR (Reps in Reserve), set sonrasında tükenişe kalan tahmini tekrar mesafenizdir. '
-          'Tükenişe yaklaştıkça kas mikroyırtıkları ve sinir sistemi (CNS) yorgunluğu katlanarak artar.',
+          'Her alt kas bölgesinin seansta aldığı yük, o bölgenin doyum eşiğine bölünerek '
+          'yorgunluk oranı bulunur. Tek bir hareket kası %0\'a düşürmez: 3 set şınav orta '
+          'göğsü yaklaşık %68\'e indirir ve ~19 saatte toparlanır. Tam doyumda süre, bölgenin '
+          'temel süresidir (ör. orta göğüs 48 sa, baldır 28 sa). RIR, set yükünü azaltarak etki eder:',
           style: TextStyle(
             color: AppColors.textMid,
             fontSize: 13,
@@ -297,24 +301,24 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
         const SizedBox(height: AppSpace.lg),
         _buildRirRow(
           dotColor: AppColors.textHigh,
-          rirRange: '0 - 1 RIR (Tükeniş / Maksimal Efor)',
-          hours: '48–72 sa',
+          rirRange: '0 RIR (Tükeniş / Maksimal Efor)',
+          hours: '×1.00',
           description:
               'Kritik miyofibriler mikrohasar ve merkezi sinir sistemi tükenmesi. Kas lifi protein sentezi ve tam yenilenme için uzun dinlenme şarttır.',
         ),
         const Hairline(),
         _buildRirRow(
           dotColor: AppColors.amber,
-          rirRange: '2 - 3 RIR (Optimal Hipertrofi)',
-          hours: '36–48 sa',
+          rirRange: '2 RIR (Optimal Hipertrofi)',
+          hours: '×0.76',
           description:
               'Maksimum kas uyarıcı mekanik gerilim ve dengeli yorgunluk. Kas grubu 1.5 - 2 günde süperkompansasyona ulaşır.',
         ),
         const Hairline(),
         _buildRirRow(
           dotColor: AppColors.emerald,
-          rirRange: '4+ RIR (Hafif / Teknik & Hız)',
-          hours: '24 sa',
+          rirRange: '4 RIR (Hafif / Teknik & Hız)',
+          hours: '×0.57',
           description:
               'Düşük mikrohasar ve hafif sinirsel yük. Yüksek frekanslı teknik ve beceri çalışmaları için ertesi gün tekrar hazırdır.',
         ),
@@ -339,8 +343,9 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
               ),
               SizedBox(height: 4),
               Text(
-                'Bir kas grubu henüz %100 toparlanmadan tekrar çalıştırılırsa, '
-                'kalan saatler sıfırlanmaz; yeni seansın RIR yükü kümülatif olarak eklenerek sürantrenman (overtraining) riski engellenir.',
+                'Bir kas bölgesi henüz %100 toparlanmadan tekrar çalıştırılırsa, '
+                'kalan yorgunluk sıfırlanmaz; yeni seansın yorgunluğu üzerine eklenir ve süre buna göre uzar. '
+                'Seans yükü yeterli uyaran eşiğini (MEV) aşan bölge "Yeterli" olarak işaretlenir.',
                 style: TextStyle(
                   color: AppColors.textMid,
                   fontSize: 12.5,

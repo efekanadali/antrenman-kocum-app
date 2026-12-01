@@ -18,7 +18,10 @@ enum MuscleRegion {
   final String label;
 }
 
-/// 17 kas kompartımanı (biyomekanik alt bölge).
+/// 18 kas kompartımanı (biyomekanik alt bölge; 6 ana grup altında).
+///
+/// Sıra ve `firestoreKey` değerleri kalıcı veride kullanılır; yeni
+/// kompartımanlar yalnızca sona eklenir.
 enum MuscleCompartment {
   upperChest(
     region: MuscleRegion.chest,
@@ -44,7 +47,6 @@ enum MuscleCompartment {
     region: MuscleRegion.shoulders,
     firestoreKey: 'lateral_deltoid',
     label: 'Yan Omuz',
-    recoverySizeFactor: 0.85,
   ),
   posteriorDeltoid(
     region: MuscleRegion.shoulders,
@@ -65,13 +67,11 @@ enum MuscleCompartment {
     region: MuscleRegion.back,
     firestoreKey: 'lower_back',
     label: 'Bel',
-    recoverySizeFactor: 1.10,
   ),
   biceps(
     region: MuscleRegion.arms,
     firestoreKey: 'biceps',
     label: 'Biseps',
-    recoverySizeFactor: 0.85,
   ),
   triceps(
     region: MuscleRegion.arms,
@@ -82,19 +82,16 @@ enum MuscleCompartment {
     region: MuscleRegion.arms,
     firestoreKey: 'forearms',
     label: 'Ön Kol',
-    recoverySizeFactor: 0.85,
   ),
   quads(
     region: MuscleRegion.legs,
     firestoreKey: 'quads',
     label: 'Quadriceps',
-    recoverySizeFactor: 1.10,
   ),
   hamstrings(
     region: MuscleRegion.legs,
     firestoreKey: 'hamstrings',
     label: 'Hamstrings',
-    recoverySizeFactor: 1.10,
   ),
   glutes(
     region: MuscleRegion.legs,
@@ -105,19 +102,25 @@ enum MuscleCompartment {
     region: MuscleRegion.legs,
     firestoreKey: 'calves',
     label: 'Baldır',
-    recoverySizeFactor: 0.85,
   ),
   core(
     region: MuscleRegion.core,
     firestoreKey: 'core',
     label: 'Karın',
+  ),
+
+  /// Biyomekanik Yük ve Toparlanma Modeli ile eklendi: lateral fleksiyon /
+  /// anti-rotasyon torkları sagital karından (`core`) ayrı izlenir.
+  obliques(
+    region: MuscleRegion.core,
+    firestoreKey: 'obliques',
+    label: 'Oblik',
   );
 
   const MuscleCompartment({
     required this.region,
     required this.firestoreKey,
     required this.label,
-    this.recoverySizeFactor = 1.0,
   });
 
   /// Bağlı olduğu ana bölge.
@@ -129,10 +132,8 @@ enum MuscleCompartment {
   /// Türkçe görünen ad.
   final String label;
 
-  /// Kas boyutuna göre toparlanma süresi çarpanı.
-  ///
-  /// NOT: Henüz toparlanma hesaplayıcısı tarafından kullanılmıyor (faz 4).
-  final double recoverySizeFactor;
+  // Kompartımana özgü MEV / doyum / temel toparlanma süresi eşikleri:
+  // `lib/domain/data/compartment_thresholds.dart` (`threshold` uzantısı).
 
   static final Map<String, MuscleCompartment> _byFirestoreKey = {
     for (final c in MuscleCompartment.values) c.firestoreKey: c,

@@ -5,533 +5,636 @@ import 'package:calisthenics_app/domain/models/mli_models.dart';
 
 /// Kalistenik (vücut ağırlığı) hareketleri: 40 hareket.
 ///
-/// * Her egzersizin kompartıman ağırlıkları toplamı tam olarak 1.00'dır.
-/// * `difficulty` (Lf) değerleri kompartıman göçünden önceki değerlerle aynıdır.
+/// * Değerler "Biyomekanik Yük ve Toparlanma Modeli" raporunun 80 hareketlik
+///   veri setinden (1–40) birebir aktarılmıştır: `leverageFactor` (Lf),
+///   `bodyWeightRatio` (α_BW), `isIsometric`, `isoRefSec` (κ_iso) ve 18 alt
+///   kompartıman ağırlıkları (toplam tam 1.00). Yorumlar raporun gerekçesidir.
 /// * Anahtarlar (egzersiz id'leri) kalıcı veride kullanıldığı için DEĞİŞTİRİLMEZ.
-/// * İlk 38 hareket MLI golden fixture'larıyla dondurulmuştur
-///   (bkz. `exerciseDatabase`); Faz 7 ekleri listenin sonundadır.
+/// * İlk 38 hareket `exerciseDatabase` çekirdeğidir; Faz 7 ekleri
+///   (`towel_dead_hang`, `arch_body_hold`) listenin sonundadır.
 final Map<String, Exercise> calisthenicsExercises = {
-  // ==================== İTİŞ (PUSH) ====================
-  // Eller yüksekte: itiş açısı aşağı yönlü → alt/orta göğüs baskın.
+  // Elleri ~60 cm yükseltmek el reaksiyon kuvvetini ~%41-55 BW'ye düşürür
+  // (Ebben et al., 2011) ve alt/orta göğüs vektörünü artırır.
   'incline_push_up': Exercise(
     name: 'Incline Push-up',
-    difficulty: 0.65, // GRF %41-45 vücut ağırlığı
+    leverageFactor: 0.45,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.midChest: 0.30,
-      MuscleCompartment.lowerChest: 0.20,
-      MuscleCompartment.upperChest: 0.05,
-      MuscleCompartment.triceps: 0.20,
-      MuscleCompartment.anteriorDeltoid: 0.15,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.midChest: 0.28,
+      MuscleCompartment.lowerChest: 0.18,
+      MuscleCompartment.triceps: 0.18,
+      MuscleCompartment.anteriorDeltoid: 0.14,
+      MuscleCompartment.upperChest: 0.12,
+      MuscleCompartment.core: 0.07,
+      MuscleCompartment.obliques: 0.03,
     },
   ),
-  // Kısaltılmış kaldıraç; standart şınavla aynı kas dağılımı.
+  // Dizler üzerinde kaldıraç kısalır; desteklenen yük üstte %53.6, altta %61.8
+  // BW'dir (Suprak et al., 2011).
   'knee_push_up': Exercise(
     name: 'Knee Push-up',
-    difficulty: 0.75, // GRF %53 vücut ağırlığı
+    leverageFactor: 0.54,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.midChest: 0.35,
-      MuscleCompartment.upperChest: 0.10,
-      MuscleCompartment.lowerChest: 0.10,
-      MuscleCompartment.triceps: 0.20,
+      MuscleCompartment.midChest: 0.34,
+      MuscleCompartment.triceps: 0.19,
       MuscleCompartment.anteriorDeltoid: 0.15,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.upperChest: 0.12,
+      MuscleCompartment.lowerChest: 0.12,
+      MuscleCompartment.core: 0.05,
+      MuscleCompartment.obliques: 0.03,
     },
   ),
-  // Yatay itiş: orta göğüs ana kas, triseps + ön omuz yardımcı, karın anti-ekstansiyon.
+  // Ayak ucunda %69-75 BW yüklenir (Suprak et al., 2011); EMG aktivasyonu
+  // eşdeğer yüklü bench press ile benzerdir (Calatayud et al., 2015).
   'standard_push_up': Exercise(
     name: 'Standard Push-up',
-    difficulty: 1.00, // Taban referans (GRF %64)
+    leverageFactor: 0.69,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.midChest: 0.35,
-      MuscleCompartment.upperChest: 0.10,
+      MuscleCompartment.midChest: 0.38,
+      MuscleCompartment.triceps: 0.16,
+      MuscleCompartment.upperChest: 0.14,
+      MuscleCompartment.anteriorDeltoid: 0.14,
       MuscleCompartment.lowerChest: 0.10,
-      MuscleCompartment.triceps: 0.20,
-      MuscleCompartment.anteriorDeltoid: 0.15,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Geniş tutuş: horizontal addüksiyon artar → göğüs payı yükselir, triseps azalır.
+  // Geniş el açıklığı yatay adduksiyon moment kolunu korurken triseps dirsek
+  // ekstansiyon katkısını azaltır, pektoral payını artırır (Cogley et al.,
+  // 2005).
   'wide_push_up': Exercise(
     name: 'Wide Push-up',
-    difficulty: 1.10,
+    leverageFactor: 0.68,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.midChest: 0.40,
-      MuscleCompartment.upperChest: 0.10,
+      MuscleCompartment.midChest: 0.44,
+      MuscleCompartment.anteriorDeltoid: 0.15,
+      MuscleCompartment.upperChest: 0.14,
       MuscleCompartment.lowerChest: 0.10,
-      MuscleCompartment.anteriorDeltoid: 0.18,
-      MuscleCompartment.triceps: 0.12,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.triceps: 0.10,
+      MuscleCompartment.core: 0.05,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Dar tutuş: dirsek ekstansiyonu baskın → triseps ana kas.
+  // Dar taban dirsek fleksiyon torkunu yükselterek triseps brachii sEMG
+  // aktivasyonunu anlamlı artırır (Cogley et al., 2005).
   'diamond_push_up': Exercise(
     name: 'Diamond Push-up',
-    difficulty: 1.25,
+    leverageFactor: 0.72,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.triceps: 0.40,
-      MuscleCompartment.midChest: 0.20,
-      MuscleCompartment.upperChest: 0.05,
-      MuscleCompartment.lowerChest: 0.05,
-      MuscleCompartment.anteriorDeltoid: 0.20,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.triceps: 0.34,
+      MuscleCompartment.midChest: 0.24,
+      MuscleCompartment.upperChest: 0.14,
+      MuscleCompartment.anteriorDeltoid: 0.14,
+      MuscleCompartment.lowerChest: 0.06,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Ayaklar yüksekte: itiş açısı yukarı → en baskın kompartıman üst göğüs; bölge olarak omuz önde.
+  // Ayakların yükseltilmesi ellerdeki dikey yükü %70-74 BW'ye çıkarır (Ebben
+  // et al., 2011) ve klaviküler baş ile ön omuz payını artırır.
   'decline_push_up': Exercise(
     name: 'Decline Push-up',
-    difficulty: 1.20, // GRF %74 vücut ağırlığı
+    leverageFactor: 0.74,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.upperChest: 0.30,
-      MuscleCompartment.midChest: 0.05,
-      MuscleCompartment.anteriorDeltoid: 0.28,
-      MuscleCompartment.lateralDeltoid: 0.08,
-      MuscleCompartment.triceps: 0.19,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.midChest: 0.28,
+      MuscleCompartment.upperChest: 0.26,
+      MuscleCompartment.anteriorDeltoid: 0.18,
+      MuscleCompartment.triceps: 0.14,
+      MuscleCompartment.lowerChest: 0.06,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Dikey itiş: ön omuz + triseps, trapez skapula yukarı rotasyonu.
+  // Kalça fleksiyonu gövdeyi dikey itişe yaklaştırır; yük ön/yan omuz ve üst
+  // trapeze kayar (Barnett et al., 1995 açı prensibi).
   'pike_push_up': Exercise(
     name: 'Pike Push-up',
-    difficulty: 1.55,
+    leverageFactor: 0.85,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.35,
-      MuscleCompartment.lateralDeltoid: 0.10,
-      MuscleCompartment.triceps: 0.25,
+      MuscleCompartment.anteriorDeltoid: 0.34,
+      MuscleCompartment.triceps: 0.20,
+      MuscleCompartment.upperChest: 0.14,
       MuscleCompartment.upperBackTraps: 0.10,
-      MuscleCompartment.upperChest: 0.05,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.lateralDeltoid: 0.10,
+      MuscleCompartment.midChest: 0.06,
+      MuscleCompartment.core: 0.06,
     },
   ),
-  // Öne eğik dikey itiş: alt göğüs + triseps; bar kavrama ön kol.
+  // Tam %100 BW kapalı kinetik zincirde omuz hiperekstansiyonu/adduksiyonu alt
+  // göğüs ve trisepsi yüksek oranda uyarır (Boeckh-Behrens & Buskies, 2000).
   'dips_parallel_bar': Exercise(
     name: 'Parallel Bar Dips',
-    difficulty: 1.55, // %100 vücut ağırlığı serbest asılı
+    leverageFactor: 1.00,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lowerChest: 0.30,
-      MuscleCompartment.midChest: 0.10,
-      MuscleCompartment.triceps: 0.33,
-      MuscleCompartment.forearms: 0.05,
-      MuscleCompartment.anteriorDeltoid: 0.17,
-      MuscleCompartment.core: 0.05,
+      MuscleCompartment.lowerChest: 0.34,
+      MuscleCompartment.triceps: 0.26,
+      MuscleCompartment.midChest: 0.16,
+      MuscleCompartment.anteriorDeltoid: 0.14,
+      MuscleCompartment.upperChest: 0.06,
+      MuscleCompartment.core: 0.04,
     },
   ),
-  // Omuzlar ellerin önünde: ön omuz çok baskın; düz kol yükü biseps/ön kol, karın güçlü stabilizasyon.
+  // Ellerin kalçaya çekilip omuzların öne eğilmesi glenohumeral fleksiyon
+  // moment kolunu uzatarak ön omuz torkunu dramatik artırır.
   'pseudo_planche_push_up': Exercise(
     name: 'Pseudo Planche Push-up',
-    difficulty: 2.10,
+    leverageFactor: 1.15,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.35,
-      MuscleCompartment.lateralDeltoid: 0.05,
-      MuscleCompartment.midChest: 0.10,
-      MuscleCompartment.upperChest: 0.05,
-      MuscleCompartment.triceps: 0.15,
-      MuscleCompartment.biceps: 0.05,
-      MuscleCompartment.forearms: 0.05,
-      MuscleCompartment.upperBackTraps: 0.05,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.anteriorDeltoid: 0.32,
+      MuscleCompartment.midChest: 0.20,
+      MuscleCompartment.upperChest: 0.16,
+      MuscleCompartment.triceps: 0.14,
+      MuscleCompartment.lowerChest: 0.06,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.forearms: 0.04,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Tam dikey itiş: ön/yan omuz + triseps, trapez yukarı rotasyon.
+  // Tam %100 BW dikey baş üstü itiş; yüksek stabilizasyon gereksinimiyle
+  // ön/yan deltoid, üst trapez ve trisepsi domine eder.
   'handstand_push_up': Exercise(
     name: 'Handstand Push-up',
-    difficulty: 2.70,
+    leverageFactor: 1.25,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.35,
+      MuscleCompartment.anteriorDeltoid: 0.36,
+      MuscleCompartment.triceps: 0.24,
+      MuscleCompartment.upperBackTraps: 0.14,
       MuscleCompartment.lateralDeltoid: 0.12,
-      MuscleCompartment.triceps: 0.25,
-      MuscleCompartment.upperBackTraps: 0.13,
-      MuscleCompartment.upperChest: 0.05,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.upperChest: 0.08,
+      MuscleCompartment.core: 0.04,
+      MuscleCompartment.lowerBack: 0.02,
     },
   ),
-  // Yatay vücutta dikey itiş: ön omuz + triseps, bilek yükü ön kol, gövde kilidi karın/bel.
+  // Amuttan bent-arm planche geçişi en uzun yatay moment koluyla aşırı ön
+  // omuz, kor ve triseps kuvveti gerektirir.
   '90_degree_push_up': Exercise(
     name: '90 Degree Push-up',
-    difficulty: 3.40,
+    leverageFactor: 1.45,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.30,
-      MuscleCompartment.lateralDeltoid: 0.05,
-      MuscleCompartment.triceps: 0.22,
-      MuscleCompartment.forearms: 0.08,
-      MuscleCompartment.core: 0.20,
-      MuscleCompartment.upperBackTraps: 0.05,
-      MuscleCompartment.lowerBack: 0.05,
-      MuscleCompartment.upperChest: 0.05,
+      MuscleCompartment.anteriorDeltoid: 0.36,
+      MuscleCompartment.triceps: 0.16,
+      MuscleCompartment.upperChest: 0.12,
+      MuscleCompartment.midChest: 0.10,
+      MuscleCompartment.upperBackTraps: 0.08,
+      MuscleCompartment.lateralDeltoid: 0.08,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.lowerBack: 0.04,
     },
   ),
-
-  // ==================== ÇEKİŞ (PULL) ====================
-  // Yatay çekiş: lats + üst sırt eşit, arka omuz ve biseps yardımcı.
+  // Yatay çekiş mekaniği (%55-65 BW) skapular retraktörleri (orta
+  // trapez/romboid) ve arka omuzu dikey çekişe göre daha çok çalıştırır
+  // (Lehman et al., 2004).
   'australian_row': Exercise(
     name: 'Australian Row (Horizontal Pull)',
-    difficulty: 0.85,
+    leverageFactor: 0.60,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.25,
-      MuscleCompartment.upperBackTraps: 0.25,
-      MuscleCompartment.lowerBack: 0.05,
-      MuscleCompartment.posteriorDeltoid: 0.15,
-      MuscleCompartment.biceps: 0.15,
-      MuscleCompartment.forearms: 0.05,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.upperBackTraps: 0.30,
+      MuscleCompartment.lats: 0.26,
+      MuscleCompartment.posteriorDeltoid: 0.16,
+      MuscleCompartment.biceps: 0.16,
+      MuscleCompartment.forearms: 0.08,
+      MuscleCompartment.lowerBack: 0.04,
     },
   ),
-  // Supine tutuşla tepede izometrik: biseps ana kas, lats yardımcı, bar tutuşu ön kol.
+  // Supine tutuş tepe izometrikte biseps brachii moment kolu ve EMG genliği
+  // maksimale yaklaşır (Youdas et al., 2010).
   'chin_up_hold_top': Exercise(
     name: 'Chin-up Hold Top',
-    difficulty: 1.15,
+    leverageFactor: 1.00,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.00,
     compartments: {
-      MuscleCompartment.biceps: 0.35,
-      MuscleCompartment.forearms: 0.12,
-      MuscleCompartment.lats: 0.25,
-      MuscleCompartment.upperBackTraps: 0.08,
-      MuscleCompartment.posteriorDeltoid: 0.05,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.biceps: 0.32,
+      MuscleCompartment.lats: 0.30,
+      MuscleCompartment.upperBackTraps: 0.14,
+      MuscleCompartment.forearms: 0.10,
+      MuscleCompartment.posteriorDeltoid: 0.08,
+      MuscleCompartment.core: 0.06,
     },
   ),
-  // Pronasyon tutuşla tepede izometrik: lats ana kas, bar tutuşu ön kol.
+  // Pronasyonlu tutuş bisepsin mekanik avantajını azaltıp brakioradialis/ön
+  // kol ve alt trapez/lats izometrik yükünü artırır (Youdas et al., 2010).
   'pull_up_hold_top': Exercise(
     name: 'Pull-up Hold Top',
-    difficulty: 1.20,
+    leverageFactor: 1.00,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.00,
     compartments: {
-      MuscleCompartment.lats: 0.35,
-      MuscleCompartment.upperBackTraps: 0.12,
+      MuscleCompartment.lats: 0.36,
+      MuscleCompartment.upperBackTraps: 0.20,
       MuscleCompartment.biceps: 0.18,
       MuscleCompartment.forearms: 0.12,
-      MuscleCompartment.posteriorDeltoid: 0.08,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.posteriorDeltoid: 0.10,
+      MuscleCompartment.core: 0.04,
     },
   ),
-  // Dikey çekiş: lats ana kas, biseps + arka omuz yardımcı.
+  // Tam %100 BW dikey pronasyon çekişi; lats %117-130 MVIC ve alt
+  // trapez/biseps yüksek aktivasyon gösterir (Youdas et al., 2010).
   'standard_pull_up': Exercise(
     name: 'Standard Pull-up',
-    difficulty: 1.55, // %100 vücut ağırlığı
+    leverageFactor: 1.00,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.40,
-      MuscleCompartment.upperBackTraps: 0.10,
-      MuscleCompartment.biceps: 0.20,
-      MuscleCompartment.forearms: 0.08,
+      MuscleCompartment.lats: 0.42,
+      MuscleCompartment.upperBackTraps: 0.18,
+      MuscleCompartment.biceps: 0.16,
       MuscleCompartment.posteriorDeltoid: 0.10,
-      MuscleCompartment.core: 0.12,
+      MuscleCompartment.forearms: 0.10,
+      MuscleCompartment.core: 0.04,
     },
   ),
-  // Supine dikey çekiş: lats ≈ biseps; alt göğüs (sternal) omuz ekstansiyonuna katkı.
+  // Supine tutuş biseps ve pektoralis majör alt/sternal katılımını artırırken
+  // lats baskınlığını korur (Youdas et al., 2010).
   'chin_up': Exercise(
     name: 'Chin-up',
-    difficulty: 1.45,
+    leverageFactor: 0.96,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.35,
-      MuscleCompartment.upperBackTraps: 0.05,
-      MuscleCompartment.biceps: 0.30,
-      MuscleCompartment.forearms: 0.07,
-      MuscleCompartment.posteriorDeltoid: 0.05,
-      MuscleCompartment.lowerChest: 0.05,
-      MuscleCompartment.core: 0.13,
+      MuscleCompartment.lats: 0.36,
+      MuscleCompartment.biceps: 0.26,
+      MuscleCompartment.upperBackTraps: 0.14,
+      MuscleCompartment.forearms: 0.08,
+      MuscleCompartment.posteriorDeltoid: 0.06,
+      MuscleCompartment.core: 0.06,
+      MuscleCompartment.lowerChest: 0.04,
     },
   ),
-  // Geniş tutuş: lats + arka omuz baskın, biseps payı düşer.
+  // Geniş tutuş dirsek fleksiyon ROM'unu ve biseps payını azaltıp omuz
+  // adduksiyonu üzerinden lats/teres major oranını yükseltir (Andersen et al.,
+  // 2014).
   'wide_grip_pull_up': Exercise(
     name: 'Wide Grip Pull-up',
-    difficulty: 1.70,
+    leverageFactor: 1.08,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.45,
-      MuscleCompartment.upperBackTraps: 0.12,
-      MuscleCompartment.posteriorDeltoid: 0.13,
-      MuscleCompartment.biceps: 0.12,
-      MuscleCompartment.forearms: 0.06,
-      MuscleCompartment.core: 0.12,
+      MuscleCompartment.lats: 0.46,
+      MuscleCompartment.upperBackTraps: 0.20,
+      MuscleCompartment.posteriorDeltoid: 0.12,
+      MuscleCompartment.biceps: 0.10,
+      MuscleCompartment.forearms: 0.08,
+      MuscleCompartment.core: 0.04,
     },
   ),
-  // Tek tarafa ağırlıklı dikey çekiş: lats + biseps, anti-rotasyon karın.
+  // Asimetrik ağırlık aktarımı çalışan kola ~%70-80 BW yük bindirir ve anti-
+  // rotasyon için oblik stabilizasyon gerektirir.
   'archer_pull_up': Exercise(
     name: 'Archer Pull-up',
-    difficulty: 2.20,
+    leverageFactor: 1.25,
+    bodyWeightRatio: 1.00,
     compartments: {
       MuscleCompartment.lats: 0.40,
-      MuscleCompartment.upperBackTraps: 0.08,
-      MuscleCompartment.biceps: 0.20,
-      MuscleCompartment.forearms: 0.08,
-      MuscleCompartment.posteriorDeltoid: 0.08,
-      MuscleCompartment.core: 0.16,
+      MuscleCompartment.biceps: 0.18,
+      MuscleCompartment.upperBackTraps: 0.16,
+      MuscleCompartment.posteriorDeltoid: 0.10,
+      MuscleCompartment.forearms: 0.10,
+      MuscleCompartment.obliques: 0.06,
     },
   ),
-  // Düz kol omuz ekstansiyonu: lats + triseps uzun başı; karın ve bel gövde kilidi.
+  // Dizler göğse çekili yatay asılışta CoM omuza yakınlaşır; düz kol omuz
+  // ekstansiyonunda lats, arka omuz ve triseps uzun başı izometrik çalışır.
   'tuck_front_lever': Exercise(
     name: 'Tuck Front Lever',
-    difficulty: 2.10,
+    leverageFactor: 0.90,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 2.50,
     compartments: {
-      MuscleCompartment.lats: 0.35,
-      MuscleCompartment.upperBackTraps: 0.05,
-      MuscleCompartment.lowerBack: 0.05,
-      MuscleCompartment.core: 0.25,
-      MuscleCompartment.posteriorDeltoid: 0.08,
-      MuscleCompartment.biceps: 0.08,
-      MuscleCompartment.forearms: 0.07,
-      MuscleCompartment.triceps: 0.07,
+      MuscleCompartment.lats: 0.42,
+      MuscleCompartment.upperBackTraps: 0.18,
+      MuscleCompartment.core: 0.14,
+      MuscleCompartment.posteriorDeltoid: 0.12,
+      MuscleCompartment.triceps: 0.08,
+      MuscleCompartment.forearms: 0.06,
     },
   ),
-  // Dinamik front lever: lats ana kas, karın yüksek yük, bel ekstansiyonu.
+  // Gövde düz iken omuz ekstansiyon torku T = BW * d_CoM * cos(theta) ile tepe
+  // noktasına ulaşır; lats ve kor yükü Tuck'tan ~%55 daha yüksektir.
   'front_lever_raise': Exercise(
     name: 'Front Lever Raise',
-    difficulty: 2.70,
+    leverageFactor: 1.40,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.38,
-      MuscleCompartment.upperBackTraps: 0.05,
-      MuscleCompartment.lowerBack: 0.07,
-      MuscleCompartment.core: 0.25,
-      MuscleCompartment.posteriorDeltoid: 0.08,
-      MuscleCompartment.triceps: 0.07,
-      MuscleCompartment.biceps: 0.05,
-      MuscleCompartment.forearms: 0.05,
+      MuscleCompartment.lats: 0.40,
+      MuscleCompartment.upperBackTraps: 0.16,
+      MuscleCompartment.core: 0.16,
+      MuscleCompartment.posteriorDeltoid: 0.12,
+      MuscleCompartment.triceps: 0.08,
+      MuscleCompartment.forearms: 0.06,
+      MuscleCompartment.obliques: 0.02,
     },
   ),
-  // Çekiş + geçiş + dip: kol bölgesi (biseps çekiş, triseps itiş) baskın; lats, alt göğüs.
+  // Patlayıcı çekiş (lats, biseps, ön kol) ve geçiş/dip fazlarını (alt göğüs,
+  // triseps, ön omuz) tek harekette birleştirir (Walker et al., 2023).
   'muscle_up': Exercise(
     name: 'Muscle-up',
-    difficulty: 2.90,
+    leverageFactor: 1.35,
+    bodyWeightRatio: 1.00,
     compartments: {
       MuscleCompartment.lats: 0.28,
-      MuscleCompartment.upperBackTraps: 0.07,
-      MuscleCompartment.triceps: 0.18,
-      MuscleCompartment.biceps: 0.12,
-      MuscleCompartment.forearms: 0.08,
       MuscleCompartment.lowerChest: 0.12,
-      MuscleCompartment.anteriorDeltoid: 0.05,
-      MuscleCompartment.core: 0.10,
+      MuscleCompartment.upperBackTraps: 0.12,
+      MuscleCompartment.biceps: 0.10,
+      MuscleCompartment.triceps: 0.10,
+      MuscleCompartment.midChest: 0.08,
+      MuscleCompartment.anteriorDeltoid: 0.08,
+      MuscleCompartment.posteriorDeltoid: 0.06,
+      MuscleCompartment.forearms: 0.06,
     },
   ),
-  // Tek kol dikey çekiş: lats + biseps, yüksek kavrama yükü, anti-rotasyon karın.
+  // Tek kol üzerinde tam %100 BW çekişi eklem başına kuvvet talebini ~2 katına
+  // çıkarır; maksimum lats, biseps ve kavrama gerektirir.
   'one_arm_pull_up': Exercise(
     name: 'One Arm Pull-up',
-    difficulty: 4.20,
+    leverageFactor: 1.65,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.lats: 0.38,
-      MuscleCompartment.upperBackTraps: 0.07,
+      MuscleCompartment.lats: 0.40,
       MuscleCompartment.biceps: 0.20,
-      MuscleCompartment.forearms: 0.10,
-      MuscleCompartment.posteriorDeltoid: 0.07,
-      MuscleCompartment.core: 0.18,
+      MuscleCompartment.upperBackTraps: 0.14,
+      MuscleCompartment.forearms: 0.12,
+      MuscleCompartment.posteriorDeltoid: 0.08,
+      MuscleCompartment.obliques: 0.06,
     },
   ),
-
-  // ==================== BACAK (LEGS) ====================
-  // Diz 90° izometrik: quadriceps baskın.
+  // 90° diz fleksiyonunda izometrik diz ekstansiyon momenti doğrudan
+  // quadricepse biner (Oranchuk et al., 2019).
   'wall_sit': Exercise(
     name: 'Wall Sit',
-    difficulty: 0.70,
+    leverageFactor: 0.70,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 4.00,
     compartments: {
-      MuscleCompartment.quads: 0.70,
-      MuscleCompartment.glutes: 0.17,
-      MuscleCompartment.hamstrings: 0.05,
-      MuscleCompartment.calves: 0.08,
+      MuscleCompartment.quads: 0.72,
+      MuscleCompartment.glutes: 0.16,
+      MuscleCompartment.hamstrings: 0.06,
+      MuscleCompartment.calves: 0.06,
     },
   ),
-  // Kalça ekstansiyonu: kalça ana kas, hamstring yardımcı, bel/karın stabilizasyon.
+  // Tam kalça ekstansiyonunda gluteus maksimus kısalmış pozisyonda yüksek sEMG
+  // verir (Contreras et al., 2015).
   'glute_bridge': Exercise(
     name: 'Glute Bridge',
-    difficulty: 0.75,
+    leverageFactor: 0.55,
+    bodyWeightRatio: 1.00,
     compartments: {
-      MuscleCompartment.glutes: 0.55,
-      MuscleCompartment.hamstrings: 0.25,
-      MuscleCompartment.quads: 0.05,
-      MuscleCompartment.lowerBack: 0.08,
-      MuscleCompartment.core: 0.07,
+      MuscleCompartment.glutes: 0.62,
+      MuscleCompartment.hamstrings: 0.24,
+      MuscleCompartment.lowerBack: 0.10,
+      MuscleCompartment.quads: 0.04,
     },
   ),
-  // Plantar fleksiyon: izole baldır.
+  // Ayakta düz diz plantar fleksiyonu gastroknemius ve soleusu %100 BW ile
+  // yükler (Kinoshita et al., 2023).
   'calf_raise': Exercise(
     name: 'Calf Raise',
-    difficulty: 0.65,
-    compartments: {MuscleCompartment.calves: 1.00},
+    leverageFactor: 0.90,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.calves: 0.94,
+      MuscleCompartment.quads: 0.06,
+    },
   ),
-  // Diz + kalça ekstansiyonu: quadriceps ana kas, kalça yardımcı.
+  // Vücut ağırlıklı çömelme bacak ve üst gövde kütlesini (~%88 BW) kullanarak
+  // quadriceps ve kalçayı aktive eder (Escamilla et al., 2001).
   'standard_squat': Exercise(
     name: 'Standard Squat',
-    difficulty: 0.90,
-    compartments: {
-      MuscleCompartment.quads: 0.50,
-      MuscleCompartment.glutes: 0.25,
-      MuscleCompartment.hamstrings: 0.08,
-      MuscleCompartment.calves: 0.05,
-      MuscleCompartment.lowerBack: 0.05,
-      MuscleCompartment.core: 0.07,
-    },
-  ),
-  // Tek bacak ağırlıklı: quadriceps + kalça, denge için karın.
-  'lunge': Exercise(
-    name: 'Lunge',
-    difficulty: 1.15,
-    compartments: {
-      MuscleCompartment.quads: 0.42,
-      MuscleCompartment.glutes: 0.30,
-      MuscleCompartment.hamstrings: 0.12,
-      MuscleCompartment.calves: 0.06,
-      MuscleCompartment.core: 0.10,
-    },
-  ),
-  // Arka ayak yüksekte: ön bacak quadriceps + kalça, denge karın.
-  'bulgarian_split_squat': Exercise(
-    name: 'Bulgarian Split Squat',
-    difficulty: 1.45,
-    compartments: {
-      MuscleCompartment.quads: 0.42,
-      MuscleCompartment.glutes: 0.32,
-      MuscleCompartment.hamstrings: 0.10,
-      MuscleCompartment.calves: 0.04,
-      MuscleCompartment.core: 0.12,
-    },
-  ),
-  // Patlayıcı üçlü ekstansiyon: quadriceps, kalça ve baldır.
-  'box_jump': Exercise(
-    name: 'Box Jump',
-    difficulty: 1.50,
-    compartments: {
-      MuscleCompartment.quads: 0.38,
-      MuscleCompartment.glutes: 0.25,
-      MuscleCompartment.calves: 0.22,
-      MuscleCompartment.hamstrings: 0.10,
-      MuscleCompartment.core: 0.05,
-    },
-  ),
-  // Eksantrik diz fleksiyonu: hamstring baskın, gastroknemius yardımcı.
-  'nordic_curl': Exercise(
-    name: 'Nordic Hamstring Curl',
-    difficulty: 2.40,
-    compartments: {
-      MuscleCompartment.hamstrings: 0.70,
-      MuscleCompartment.glutes: 0.12,
-      MuscleCompartment.calves: 0.08,
-      MuscleCompartment.lowerBack: 0.05,
-      MuscleCompartment.core: 0.05,
-    },
-  ),
-  // Tek bacak derin squat: quadriceps baskın, kalça, denge karın.
-  'shrimp_squat': Exercise(
-    name: 'Shrimp Squat',
-    difficulty: 2.20,
-    compartments: {
-      MuscleCompartment.quads: 0.52,
-      MuscleCompartment.glutes: 0.28,
-      MuscleCompartment.hamstrings: 0.05,
-      MuscleCompartment.calves: 0.03,
-      MuscleCompartment.core: 0.12,
-    },
-  ),
-  // Tek bacak squat: quadriceps + kalça; serbest bacak için kalça fleksörü/karın.
-  'pistol_squat': Exercise(
-    name: 'Pistol Squat',
-    difficulty: 2.30,
+    leverageFactor: 0.88,
+    bodyWeightRatio: 1.00,
     compartments: {
       MuscleCompartment.quads: 0.48,
-      MuscleCompartment.glutes: 0.25,
-      MuscleCompartment.hamstrings: 0.04,
-      MuscleCompartment.calves: 0.08,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.glutes: 0.30,
+      MuscleCompartment.hamstrings: 0.08,
+      MuscleCompartment.calves: 0.06,
+      MuscleCompartment.lowerBack: 0.04,
+      MuscleCompartment.core: 0.04,
     },
   ),
-
-  // ==================== STATİK & CORE ====================
-  // Anti-ekstansiyon: karın baskın, ön omuz ve kalça stabilizasyon.
+  // Bölünmüş duruş ön bacakta %65-75 BW taşıyarak kalça ve quadriceps talebini
+  // çift bacağa göre artırır.
+  'lunge': Exercise(
+    name: 'Lunge',
+    leverageFactor: 1.02,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.quads: 0.44,
+      MuscleCompartment.glutes: 0.36,
+      MuscleCompartment.hamstrings: 0.10,
+      MuscleCompartment.calves: 0.06,
+      MuscleCompartment.obliques: 0.04,
+    },
+  ),
+  // Arka ayak yükseltildiğinde ön bacak yükün ~%85'ini taşır ve kalça
+  // fleksiyon derinliği gluteal payı artırır (McCurdy et al., 2010).
+  'bulgarian_split_squat': Exercise(
+    name: 'Bulgarian Split Squat',
+    leverageFactor: 1.15,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.quads: 0.42,
+      MuscleCompartment.glutes: 0.40,
+      MuscleCompartment.hamstrings: 0.08,
+      MuscleCompartment.calves: 0.06,
+      MuscleCompartment.obliques: 0.04,
+    },
+  ),
+  // Pliometrik üçlü ekstansiyon yüksek hızda kuvvet üretimiyle baldır,
+  // quadriceps ve kalçayı senkronize çalıştırır.
+  'box_jump': Exercise(
+    name: 'Box Jump',
+    leverageFactor: 1.10,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.quads: 0.38,
+      MuscleCompartment.glutes: 0.32,
+      MuscleCompartment.calves: 0.18,
+      MuscleCompartment.hamstrings: 0.12,
+    },
+  ),
+  // Uzun kaldıraçlı eksantrik diz fleksiyonu hamstring (özellikle
+  // semitendinosus/biceps femoris) üzerinde en yüksek sEMG'yi üretir (Bourne
+  // et al., 2017).
+  'nordic_curl': Exercise(
+    name: 'Nordic Hamstring Curl',
+    leverageFactor: 1.45,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.hamstrings: 0.74,
+      MuscleCompartment.glutes: 0.12,
+      MuscleCompartment.calves: 0.08,
+      MuscleCompartment.lowerBack: 0.06,
+    },
+  ),
+  // Arka bacak tutulduğundan dik gövde ve büyük diz fleksiyon momenti oluşur,
+  // tek bacak quadriceps ve kalçayı yoğun yükler.
+  'shrimp_squat': Exercise(
+    name: 'Shrimp Squat',
+    leverageFactor: 1.30,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.quads: 0.50,
+      MuscleCompartment.glutes: 0.34,
+      MuscleCompartment.hamstrings: 0.06,
+      MuscleCompartment.calves: 0.06,
+      MuscleCompartment.obliques: 0.04,
+    },
+  ),
+  // Tek bacak üzerinde tam derin çömelme; öndeki bacak kalça
+  // fleksörleri/karını gererken çalışan bacakta eklem torku ~2x artar.
+  'pistol_squat': Exercise(
+    name: 'Pistol Squat',
+    leverageFactor: 1.40,
+    bodyWeightRatio: 1.00,
+    compartments: {
+      MuscleCompartment.quads: 0.48,
+      MuscleCompartment.glutes: 0.32,
+      MuscleCompartment.hamstrings: 0.06,
+      MuscleCompartment.calves: 0.06,
+      MuscleCompartment.core: 0.04,
+      MuscleCompartment.obliques: 0.04,
+    },
+  ),
+  // Anti-ekstansiyon izometrik pozisyonda rektus abdominis ve oblikler gövde
+  // ağırlığının ~%65'ini stabilize eder (Escamilla et al., 2010).
   'plank': Exercise(
     name: 'Plank',
-    difficulty: 0.70,
+    leverageFactor: 0.65,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 4.00,
     compartments: {
-      MuscleCompartment.core: 0.72,
+      MuscleCompartment.core: 0.56,
+      MuscleCompartment.obliques: 0.22,
       MuscleCompartment.anteriorDeltoid: 0.12,
-      MuscleCompartment.glutes: 0.08,
-      MuscleCompartment.quads: 0.08,
+      MuscleCompartment.quads: 0.06,
+      MuscleCompartment.glutes: 0.04,
     },
   ),
-  // Anti-lateral fleksiyon: oblikler + quadratus lumborum (bel), glute medius.
+  // Lateral fleksiyon momentine karşı eksternal/internal oblik ve gluteus
+  // medius yüksek izometrik direnç üretir (Escamilla et al., 2010).
   'side_plank': Exercise(
     name: 'Side Plank',
-    difficulty: 0.80,
+    leverageFactor: 0.70,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.50,
     compartments: {
-      MuscleCompartment.core: 0.68,
-      MuscleCompartment.lowerBack: 0.10,
-      MuscleCompartment.lateralDeltoid: 0.10,
+      MuscleCompartment.obliques: 0.56,
+      MuscleCompartment.core: 0.18,
+      MuscleCompartment.lateralDeltoid: 0.14,
       MuscleCompartment.glutes: 0.12,
     },
   ),
-  // Anti-ekstansiyon: karın neredeyse izole; kalça fleksörü (rectus femoris).
+  // Posterior pelvik tilt ve uzun kaldıraçlı kol/bacak uzanımı yüksek rektus
+  // abdominis ve oblik aktivasyonu sağlar.
   'hollow_body_hold': Exercise(
     name: 'Hollow Body Hold',
-    difficulty: 1.10,
+    leverageFactor: 0.85,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.50,
     compartments: {
-      MuscleCompartment.core: 0.90,
-      MuscleCompartment.quads: 0.05,
-      MuscleCompartment.anteriorDeltoid: 0.05,
+      MuscleCompartment.core: 0.66,
+      MuscleCompartment.obliques: 0.20,
+      MuscleCompartment.quads: 0.14,
     },
   ),
-  // Barda kilitli destek: omuz stabilizasyonu, triseps kilidi, kavrama ön kol, skapula depresyonu.
+  // Paralel bar/halkada düz kol skapular depresyonu triseps, alt trapez, alt
+  // göğüs ve kor izometrik stabilizasyonunu gerektirir.
   'support_hold_parallel_bar': Exercise(
     name: 'Support Hold',
-    difficulty: 0.95,
+    leverageFactor: 0.85,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.50,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.22,
-      MuscleCompartment.lateralDeltoid: 0.08,
-      MuscleCompartment.posteriorDeltoid: 0.05,
-      MuscleCompartment.triceps: 0.20,
-      MuscleCompartment.forearms: 0.10,
-      MuscleCompartment.upperBackTraps: 0.10,
-      MuscleCompartment.lowerChest: 0.10,
-      MuscleCompartment.core: 0.15,
+      MuscleCompartment.triceps: 0.32,
+      MuscleCompartment.upperBackTraps: 0.18,
+      MuscleCompartment.lowerChest: 0.16,
+      MuscleCompartment.anteriorDeltoid: 0.16,
+      MuscleCompartment.core: 0.10,
+      MuscleCompartment.forearms: 0.08,
     },
   ),
-  // Kalça fleksiyonu + omuz depresyonu: karın baskın, triseps kilidi, trapez/alt göğüs depresyon.
+  // Skapular depresyon (triseps, alt trapez) ile izometrik kalça/gövde
+  // fleksiyonunu (rektus abdominis, rektus femoris) birleştirir.
   'l_sit_hold': Exercise(
     name: 'L-Sit Hold',
-    difficulty: 1.80,
+    leverageFactor: 1.10,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 2.50,
     compartments: {
-      MuscleCompartment.core: 0.50,
-      MuscleCompartment.quads: 0.10,
-      MuscleCompartment.triceps: 0.15,
-      MuscleCompartment.forearms: 0.05,
-      MuscleCompartment.anteriorDeltoid: 0.05,
-      MuscleCompartment.lowerChest: 0.05,
-      MuscleCompartment.upperBackTraps: 0.10,
+      MuscleCompartment.core: 0.26,
+      MuscleCompartment.triceps: 0.22,
+      MuscleCompartment.quads: 0.14,
+      MuscleCompartment.upperBackTraps: 0.12,
+      MuscleCompartment.anteriorDeltoid: 0.12,
+      MuscleCompartment.lowerChest: 0.08,
+      MuscleCompartment.obliques: 0.06,
     },
   ),
-  // Düz kol öne eğilme: ön omuz çok baskın; karın, bel ve skapula protraksiyonu.
+  // Tam yerden kesilmiş düz kol planche tutuşunda omuz fleksiyon momenti aşırı
+  // ön omuz, klaviküler göğüs ve serratus/trapez torku yaratır.
   'tuck_planche': Exercise(
     name: 'Tuck Planche',
-    difficulty: 2.80,
+    leverageFactor: 1.35,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 2.00,
     compartments: {
-      MuscleCompartment.anteriorDeltoid: 0.35,
-      MuscleCompartment.lateralDeltoid: 0.03,
-      MuscleCompartment.core: 0.18,
-      MuscleCompartment.lowerBack: 0.07,
+      MuscleCompartment.anteriorDeltoid: 0.38,
+      MuscleCompartment.upperChest: 0.12,
+      MuscleCompartment.triceps: 0.12,
+      MuscleCompartment.midChest: 0.10,
       MuscleCompartment.upperBackTraps: 0.10,
-      MuscleCompartment.triceps: 0.10,
-      MuscleCompartment.biceps: 0.05,
-      MuscleCompartment.forearms: 0.07,
-      MuscleCompartment.upperChest: 0.05,
+      MuscleCompartment.core: 0.08,
+      MuscleCompartment.forearms: 0.06,
+      MuscleCompartment.lowerBack: 0.04,
     },
   ),
-
-  // ==================== FAZ 7 EKLERİ ====================
-  // Havluyla asılı kalma: kavrama (ön kol) baskın; lats ve skapula aktif.
+  // Havlu kalınlığı sürtünme ve kavrama momentini zorlaştırarak ön kol
+  // fleksörlerini dominant izometrik sınırlayıcı yapar.
   'towel_dead_hang': Exercise(
     name: 'Towel Dead Hang',
-    difficulty: 0.90,
+    leverageFactor: 1.00,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.50,
     compartments: {
-      MuscleCompartment.forearms: 0.55,
-      MuscleCompartment.lats: 0.20,
-      MuscleCompartment.upperBackTraps: 0.10,
-      MuscleCompartment.biceps: 0.10,
-      MuscleCompartment.core: 0.05,
+      MuscleCompartment.forearms: 0.64,
+      MuscleCompartment.lats: 0.18,
+      MuscleCompartment.upperBackTraps: 0.12,
+      MuscleCompartment.core: 0.06,
     },
   ),
-  // Yüzüstü kemer tutuşu / reverse hyperextension: erector spinae baskın,
-  // kalça ve hamstring kalça ekstansiyonuna katılır.
+  // Prone süpermen pozisyonunda erector spinae ve gluteus maksimus uzun
+  // eksende izometrik omurga ekstansiyonu sağlar.
   'arch_body_hold': Exercise(
     name: 'Arch Body Hold',
-    difficulty: 0.75,
+    leverageFactor: 0.70,
+    bodyWeightRatio: 1.00,
+    isIsometric: true,
+    isoRefSec: 3.50,
     compartments: {
-      MuscleCompartment.lowerBack: 0.55,
-      MuscleCompartment.glutes: 0.25,
-      MuscleCompartment.hamstrings: 0.10,
-      MuscleCompartment.upperBackTraps: 0.10,
+      MuscleCompartment.lowerBack: 0.48,
+      MuscleCompartment.glutes: 0.22,
+      MuscleCompartment.upperBackTraps: 0.14,
+      MuscleCompartment.posteriorDeltoid: 0.08,
+      MuscleCompartment.hamstrings: 0.08,
     },
   ),
 };

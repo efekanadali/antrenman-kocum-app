@@ -1,6 +1,7 @@
 // test/support/mli_golden_v2_builder.dart
 //
-// 17 kompartımanlı model için MLI / Recovery golden verisini (v2) üretir.
+// 18 kompartımanlı birleşik MLI + doza bağlı toparlanma modeli için golden
+// verisini üretir (dosya adı tarihsel olarak v2).
 // `tool/generate_mli_golden.dart` fixture'ı yazar,
 // `test/domain/mli_golden_v2_test.dart` fixture ile karşılaştırır.
 //
@@ -8,6 +9,7 @@
 // tarihsel referansıdır ve artık üretilmez.
 
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
+import 'package:calisthenics_app/domain/data/compartment_thresholds.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/exercise_database.dart';
 import 'package:calisthenics_app/domain/models/mli_models.dart';
@@ -18,7 +20,7 @@ import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 
 const String kMliGoldenV1FixturePath = 'test/fixtures/mli_golden_v1.json';
 const String kMliGoldenV2FixturePath = 'test/fixtures/mli_golden_v2.json';
-const int kMliGoldenV2SchemaVersion = 2;
+const int kMliGoldenV2SchemaVersion = 3;
 
 /// Recovery hesaplarında kullanılan sabit tamamlanma zamanı (v1 ile aynı).
 final DateTime kGoldenCompletedAt = DateTime.utc(2026, 1, 1, 12);
@@ -118,7 +120,10 @@ Map<String, dynamic> _buildCase({
   return {
     'exerciseId': exerciseId,
     'name': exercise.name,
-    'difficulty': exercise.difficulty,
+    'leverageFactor': exercise.leverageFactor,
+    'bodyWeightRatio': exercise.bodyWeightRatio,
+    'isIsometric': exercise.isIsometric,
+    'isoRefSec': exercise.isoRefSec,
     'type': exercise.type.name,
     'isTimed': isTimed,
     'variant': variant.id,
@@ -136,8 +141,15 @@ Map<String, dynamic> _buildCase({
     'primaryRegions': (primaryRegions(regionLoad).toList()..sort()),
     'legacyMuscleLoad': _sorted(muscleLoad),
     'evaluation': {
-      for (final e in _sorted(regionLoad).entries)
-        e.key: evaluateMuscleLoad(e.value).level.name,
+      for (final region in MuscleRegion.values)
+        if (regionLoad.containsKey(region.name))
+          region.name: evaluateRegionLoad(region, compartmentLoad).level.name,
+    },
+    'compartmentEvaluation': {
+      for (final c in compartmentLoad.keys.toList()
+        ..sort((a, b) => a.firestoreKey.compareTo(b.firestoreKey)))
+        c.firestoreKey:
+            evaluateCompartmentLoad(c, compartmentLoad[c]!).level.name,
     },
     'compartmentRecovery': {
       for (final c in compartmentRecoveryKeys)
@@ -145,6 +157,8 @@ Map<String, dynamic> _buildCase({
           'recoveryHours': compartmentRecovery[c]!.recoveryHours,
           'averageRir': compartmentRecovery[c]!.averageRir,
           'load': compartmentRecovery[c]!.load,
+          'fatigue': compartmentRecovery[c]!.fatigue,
+          'sufficientStimulus': compartmentRecovery[c]!.sufficientStimulus,
         },
     },
     // Kompartıman verisi doğrudan verildiğinde (en doğru yol).
@@ -195,18 +209,17 @@ Map<String, dynamic> buildMliGoldenV2() {
   return {
     'schemaVersion': kMliGoldenV2SchemaVersion,
     'description':
-        'Golden reference of the 17-compartment model: set MLI, compartment / '
-            'region load, stimulus evaluation and compartment / region '
-            'recovery per exercise.',
+        'Golden reference of the 18-compartment unified MLI and dose-dependent '
+            'recovery model: set MLI, compartment / region load, stimulus '
+            'evaluation and compartment / region recovery per exercise.',
     'completedAt': kGoldenCompletedAt.toIso8601String(),
-    'thresholds': {
-      'understimulated': kMliUnderstimulatedThreshold,
-      'overload': kMliOverloadThreshold,
-      'calibrationScale': kMliCalibrationScale,
-    },
-    'recoverySizeFactors': {
+    'compartmentThresholds': {
       for (final c in MuscleCompartment.values)
-        c.firestoreKey: c.recoverySizeFactor,
+        c.firestoreKey: {
+          'mevMli': c.threshold.mevMli,
+          'saturationMli': c.threshold.saturationMli,
+          'baseRecoveryHours': c.threshold.baseRecoveryHours,
+        },
     },
     'exerciseCount': exerciseDatabase.length,
     'exerciseIds': ids,

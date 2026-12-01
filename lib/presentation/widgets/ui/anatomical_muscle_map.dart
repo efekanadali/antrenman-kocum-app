@@ -9,7 +9,7 @@ import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 /// Hangi silüetlerin çizileceği.
 enum AnatomyView { front, back }
 
-/// Ön ve arka insan silüeti üzerinde 17 kas kompartımanını yoğunluğa göre
+/// Ön ve arka insan silüeti üzerinde 18 kas kompartımanını yoğunluğa göre
 /// boyayan minimalist vektörel harita.
 ///
 /// [intensities] kompartıman başına ham ağırlık/yük alır (ölçek fark etmez);
@@ -47,8 +47,8 @@ class AnatomicalMuscleMap extends StatelessWidget {
   final ValueChanged<MuscleCompartment>? onCompartmentTap;
 
   /// Ön gövdedeki karın alt bölgelerinin (Karın / Oblik) yoğunluk çarpanı.
-  /// `null` ise ikisi de `core` yoğunluğuyla boyanır. Ör. yalnızca oblik
-  /// seçiliyken `{CoreZone.abs: 0.3}`.
+  /// `null` ise her biri kendi kompartımanının yoğunluğuyla boyanır. Ör.
+  /// yalnızca oblik seçiliyken `{CoreZone.abs: 0.3}`.
   final Map<CoreZone, double>? coreZoneScale;
 
   /// Verilirse karın şekillerine dokunuş [onCompartmentTap] yerine bu
@@ -164,9 +164,9 @@ const double _kHeight = 370;
 
 typedef _Pts = List<Offset>;
 
-/// Ön gövdede karın bölgesinin görsel alt bölgeleri. Biyomekanik modelde
-/// ikisi de tek `MuscleCompartment.core` kompartımanıdır; ayrım yalnızca
-/// harita ve filtre içindir.
+/// Ön gövdede karın bölgesinin alt bölgeleri: Karın (`MuscleCompartment.core`)
+/// ve Oblik (`MuscleCompartment.obliques`). Kütüphane filtresinde Karın
+/// bölgesi seçiliyken alt seçim olarak kullanılır.
 enum CoreZone {
   abs('Karın'),
   obliques('Oblik');
@@ -354,7 +354,7 @@ final List<_Shape> _frontShapes = [
       Offset(74, 139),
       Offset(76, 123),
     ],
-    MuscleCompartment.core,
+    MuscleCompartment.obliques,
     CoreZone.obliques,
   ),
   // Kasık (nötr).
