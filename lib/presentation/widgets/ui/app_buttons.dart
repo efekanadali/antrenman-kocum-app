@@ -22,16 +22,12 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18),
-          const SizedBox(width: AppSpace.sm),
-        ],
-        Text(label, style: AppText.button),
-      ],
+    final child = _ButtonContent(
+      label: label,
+      icon: icon,
+      iconSize: 18,
+      gap: AppSpace.sm,
+      style: AppText.button,
     );
     return SizedBox(
       width: expand ? double.infinity : null,
@@ -83,7 +79,8 @@ class GhostButton extends StatelessWidget {
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           foregroundColor: foregroundColor ?? AppColors.textHigh,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          // Yan yana iki buton dar ekranda sığsın diye iç boşluk dengeli.
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
           side: BorderSide(
             color: AppColors.hairlineStrong,
             width: AppSpace.hairline,
@@ -92,17 +89,49 @@ class GhostButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.control),
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16),
-              const SizedBox(width: 6),
-            ],
-            Text(label, style: AppText.button.copyWith(fontSize: 14)),
-          ],
+        child: _ButtonContent(
+          label: label,
+          icon: icon,
+          iconSize: 16,
+          gap: 6,
+          style: AppText.button.copyWith(fontSize: 14),
         ),
+      ),
+    );
+  }
+}
+
+/// İkon + etiket. Dar alanlarda (ör. yan yana iki buton, küçük ekran)
+/// içerik taşmak yerine orantılı olarak küçülür; etiket tek satırdır.
+class _ButtonContent extends StatelessWidget {
+  const _ButtonContent({
+    required this.label,
+    required this.icon,
+    required this.iconSize,
+    required this.gap,
+    required this.style,
+  });
+
+  final String label;
+  final IconData? icon;
+  final double iconSize;
+  final double gap;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: iconSize),
+            SizedBox(width: gap),
+          ],
+          Text(label, style: style, maxLines: 1, softWrap: false),
+        ],
       ),
     );
   }

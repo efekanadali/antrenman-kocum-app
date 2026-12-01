@@ -265,10 +265,7 @@ class _CustomProgramDaySessionScreenState
                     style: AppText.cardTitle,
                   ),
                   const SizedBox(height: 4.0),
-                  Text(
-                    'Yedekte kalan tekrar (RIR)',
-                    style: AppText.caption,
-                  ),
+                  Text('Yedekte kalan tekrar (RIR)', style: AppText.caption),
                   const SizedBox(height: AppSpace.lg),
                   Wrap(
                     spacing: AppSpace.sm,
@@ -649,10 +646,11 @@ class _CustomProgramDaySessionScreenState
     final restProgress = _restDurationSeconds == 0
         ? 0.0
         : (_restRemainingSeconds / _restDurationSeconds).clamp(0.0, 1.0);
-    final activeWeights = activeExercise == null
-        ? const <MuscleCompartment, double>{}
-        : (_resolveExerciseDetail(activeExercise)?.compartmentWeights ??
-              const <MuscleCompartment, double>{});
+    final activeDetail = activeExercise == null
+        ? null
+        : _resolveExerciseDetail(activeExercise);
+    final activeWeights =
+        activeDetail?.compartmentWeights ?? const <MuscleCompartment, double>{};
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -696,7 +694,10 @@ class _CustomProgramDaySessionScreenState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _SessionHeroCard(weights: activeWeights),
+                      _SessionHeroCard(
+                        exercise: activeDetail,
+                        weights: activeWeights,
+                      ),
                       const SizedBox(height: AppSpace.xxl),
                       Text(
                         trUpper(
@@ -920,31 +921,93 @@ class _SessionTopIconButton extends StatelessWidget {
   }
 }
 
-/// Aktif egzersizin çalıştırdığı kasların ön/arka haritası.
-class _SessionHeroCard extends StatelessWidget {
-  const _SessionHeroCard({required this.weights});
+/// Aktif egzersizin üst kartı: varsayılan olarak 2 fazlı form önizlemesi
+/// ([ExerciseFormPreview]); sağ üstteki `Form` / `Kaslar` geçişiyle aynı
+/// kartta kas haritasına ([AnatomicalMuscleMap]) dönülebilir. Egzersiz
+/// değiştiğinde önizleme yeni hareketin animasyonuna güncellenir.
+class _SessionHeroCard extends StatefulWidget {
+  const _SessionHeroCard({required this.exercise, required this.weights});
 
+  final domain.Exercise? exercise;
   final Map<MuscleCompartment, double> weights;
 
   @override
+  State<_SessionHeroCard> createState() => _SessionHeroCardState();
+}
+
+class _SessionHeroCardState extends State<_SessionHeroCard> {
+  bool _showForm = true;
+
+  Widget _toggle() {
+    return SizedBox(
+      width: 120,
+      child: AppSegmentedControl<bool>(
+        values: const [true, false],
+        labelOf: (v) => v ? 'Form' : 'Kaslar',
+        selected: _showForm,
+        onChanged: (v) => setState(() => _showForm = v),
+        height: 28,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final exercise = widget.exercise;
+    if (exercise != null && _showForm) {
+      // Egzersiz değişince (set tamamlanıp sıradakine geçildiğinde) yeni
+      // anahtar → önizleme yeni hareketin varsayılan açısı ve fazıyla başlar.
+      return ExerciseFormPreview(
+        key: ValueKey('session-form-${exercise.id}'),
+        exercise: exercise,
+        headerTrailing: _toggle(),
+      );
+    }
+    final weights = widget.weights;
     return AppSurface(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
-      child: Center(
-        child: weights.isEmpty
-            ? SizedBox(
-                height: 200,
-                child: Icon(
-                  Icons.accessibility_new_outlined,
-                  size: 56,
-                  color: AppColors.textMuted,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  trUpper('Hedef Kaslar'),
+                  style: AppText.sectionLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              )
-            : AnatomicalMuscleMap(
-                intensities: weights,
-                height: 220,
-                spacing: AppSpace.xxl,
               ),
+              if (exercise != null) ...[
+                const SizedBox(width: AppSpace.sm),
+                _toggle(),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Center(
+            child: weights.isEmpty
+                ? SizedBox(
+                    height: 200,
+                    child: Icon(
+                      Icons.accessibility_new_outlined,
+                      size: 56,
+                      color: AppColors.textMuted,
+                    ),
+                  )
+                : AnatomicalMuscleMap(
+                    intensities: weights,
+                    height: 220,
+                    spacing: AppSpace.xxl,
+                  ),
+          ),
+        ],
       ),
     );
   }

@@ -34,9 +34,14 @@ class ExerciseFormPreview extends StatefulWidget {
     super.key,
     required this.exercise,
     this.duration = const Duration(milliseconds: 1300),
+    this.headerTrailing,
   });
 
   final Exercise exercise;
+
+  /// Başlık satırının sağına eklenen isteğe bağlı öğe (ör. aktif antrenman
+  /// ekranındaki `Form` / `Kaslar` geçişi).
+  final Widget? headerTrailing;
 
   /// Tek yön (Başlangıç → Tepe) süresi.
   final Duration duration;
@@ -272,7 +277,14 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
         children: [
           Row(
             children: [
-              Text('FORM ÖNİZLEME', style: AppText.sectionLabel, maxLines: 1),
+              Flexible(
+                child: Text(
+                  'FORM ÖNİZLEME',
+                  style: AppText.sectionLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Text(
@@ -283,6 +295,10 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
                   textAlign: TextAlign.end,
                 ),
               ),
+              if (widget.headerTrailing != null) ...[
+                const SizedBox(width: AppSpace.sm),
+                widget.headerTrailing!,
+              ],
             ],
           ),
           const SizedBox(height: AppSpace.md),
