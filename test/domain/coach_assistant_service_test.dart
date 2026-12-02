@@ -87,7 +87,7 @@ void main() {
   });
 
   group('live recovery analysis', () {
-    test('lists regions >= 85% and recommends 3 exercises for them', () {
+    test('lists regions >= 80% (Antrenmana Hazır) and recommends 3 exercises', () {
       // Göğüs, omuz ve kol yeni çalışıldı (≈%2); diğer bölgeler hazır.
       final recovery = MuscleRecoveryState(compartments: {
         for (final c in [
@@ -110,6 +110,8 @@ void main() {
       expect(byRegion[MuscleRegion.chest], lessThan(kCoachRestedThreshold));
       expect(byRegion[MuscleRegion.legs], 100);
       expect(byRegion[MuscleRegion.back], 100);
+      expect(kCoachRestedThreshold, 80);
+      expect(reply.text, contains('Antrenmana Hazır (%80+)'));
       expect(reply.text, contains('Bacak %100'));
       expect(reply.text, contains('Sırt %100'));
       expect(reply.text, contains('Göğüs'));

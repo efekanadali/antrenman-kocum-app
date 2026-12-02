@@ -94,8 +94,11 @@ const List<String> kCoachQuickQuestions = [
   'Toparlanma oranım neden %0 değil?',
 ];
 
-/// "Dinlenmiş" sayılan bölge toparlanma eşiği (%).
-const int kCoachRestedThreshold = 85;
+/// "Antrenmana Hazır" sayılan bölge toparlanma eşiği (%).
+const int kCoachRestedThreshold = 80;
+
+/// Eşiği aşan bölgeler için kullanıcıya gösterilen durum etiketi.
+const String kCoachReadyLabel = 'Antrenmana Hazır';
 
 /// Başlangıç programı kaydının sabit id'si (tekrar uygulanınca çoğalmaz).
 const String kCoachBeginnerProgramId = 'coach_beginner_program';
@@ -363,7 +366,8 @@ class CoachAssistantService {
     ];
   }
 
-  /// "Bugün ne çalışayım?" yanıtı: %85+ bölgeler ve onlara uygun 3 hareket.
+  /// "Bugün ne çalışayım?" yanıtı: %80+ (Antrenmana Hazır) bölgeler ve
+  /// onlara uygun 3 hareket.
   CoachReply recoveryToday(MuscleRecoveryState recovery, DateTime now) {
     final readiness = regionReadiness(recovery, now)
       ..sort((a, b) => b.percent.compareTo(a.percent));
@@ -389,7 +393,8 @@ class CoachAssistantService {
           'tam dinlenme en akıllıca seçim. Yine de çalışmak istersen en '
           'dinlenmiş kaslara yönelik hafif hareketler:');
     } else {
-      buffer.write('Canlı toparlanma verine göre en dinlenmiş bölgelerin: '
+      buffer.write('Canlı toparlanma verine göre $kCoachReadyLabel '
+          '(%$kCoachRestedThreshold+) bölgelerin: '
           '${rested.map((r) => '${r.region.label} %${r.percent}').join(', ')}.');
       if (tired.isNotEmpty) {
         buffer.write('\n\nHâlâ toparlanan: '
@@ -686,8 +691,9 @@ class CoachAssistantService {
       'Toparlanma: Antrenman kası yorar, büyüme ise dinlenirken olur. '
       'Uygulama her kas için yorgunluğu (F) hesaplar ve toparlanma yüzdesini '
       'zamanla %100\'e çıkarır. Hafif çalışılan kas birkaç saatte, doyumuna '
-      'kadar çalışılan kas 2–3 günde hazır olur. %85 ve üstü bölgeleri '
-      'gönül rahatlığıyla çalışabilirsin.';
+      'kadar çalışılan kas 2–3 günde hazır olur. %80 ve üstü bölgeler '
+      '"Antrenmana Hazır" sayılır; '
+      'onları gönül rahatlığıyla çalışabilirsin.';
   static const String _sorenessText =
       'Kas ağrısı (DOMS): Antrenmandan 24–72 saat sonra hissedilen gecikmeli '
       'ağrı normaldir, özellikle ilk haftalarda. Kasın zarar gördüğü değil, '
