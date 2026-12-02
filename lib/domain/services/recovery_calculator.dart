@@ -6,11 +6,12 @@
 //   F_i(0)    = min(1, F_prev + MLI_i / MLI_sat_i)          akut yorgunluk
 //   R_i(0)    = 100 × (1 − F_i(0))                          anlık toparlanma %
 //   τ_req_i   = τ_base_i × F_i(0)^0.80                      tam toparlanma (sa)
-//   R_i(t)    = 100 × (1 − F_i(0) × max(0, 1 − t / τ_req_i))
+//   p         = clamp(t / τ_req_i, 0, 1)
+//   R_i(t)    = 100 × (1 − F_i(0) × (1 − p)^1.8)        hızlı başlayan eğri
 //   Yeterli   ⇔ MLI_i ≥ MLI_MEV_i
 //
 // F_prev, kompartımanın önceki seanstan taşıdığı artık yorgunluktur:
-// `F_prev = F_önceki(0) × max(0, 1 − t / τ_req_önceki)`.
+// `F_prev = F_önceki(0) × (1 − p_önceki)^1.8` (bkz. `recovery_curve.dart`).
 
 import 'dart:math' as math;
 
@@ -20,6 +21,9 @@ import 'package:calisthenics_app/domain/models/mli_models.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery.dart';
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
 import 'package:calisthenics_app/domain/services/muscle_key_mapper.dart';
+import 'package:calisthenics_app/domain/services/recovery_curve.dart';
+
+export 'package:calisthenics_app/domain/services/recovery_curve.dart';
 
 /// RIR varsayılanı: bilgi yoksa "optimal hipertrofi" kabul edilir.
 const double kDefaultRir = 2.0;
@@ -46,19 +50,21 @@ double requiredRecoveryHours(MuscleCompartment compartment, double fatigue) {
       math.pow(math.min(1.0, fatigue), kRecoveryFatigueExponent);
 }
 
-/// `t` saat sonra kalan yorgunluk `F(0) × max(0, 1 − t / τ_req)`.
+/// `t` saat sonra kalan yorgunluk `F(0) × (1 − recoveryFraction)`,
+/// `recoveryFraction = 1 − (1 − clamp(t / τ_req, 0, 1))^1.8`.
 double residualFatigue({
   required double fatigue,
   required double requiredHours,
   required double elapsedHours,
-}) {
-  if (fatigue <= 0 || requiredHours <= 0) return 0.0;
-  final remaining = 1 - math.max(0.0, elapsedHours) / requiredHours;
-  return fatigue * math.max(0.0, remaining);
-}
+}) =>
+    residualFatigueOnCurve(
+      fatigue: fatigue,
+      requiredHours: requiredHours,
+      elapsedHours: elapsedHours,
+    );
 
 /// `t` saat sonraki toparlanma yüzdesi
-/// `R(t) = 100 × (1 − F(0) × max(0, 1 − t / τ_req))`.
+/// `R(t) = 100 × (1 − F(0) × (1 − recoveryFraction))`.
 double recoveryPercentAt({
   required double fatigue,
   required double requiredHours,

@@ -7,14 +7,16 @@ import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/biomechanics_info_sheet.dart';
+import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 /// 6 ana bölgenin toparlanma durumunu WHOOP tarzı segmentli barlarla gösterir;
 /// bir bölgeye dokunulduğunda kompartıman (18 alt bölge) ayrıntısı açılır.
 ///
-/// Bölge durumu tüm kompartımanlarından türetilir: herhangi bir kompartımanı
-/// çalıştırılmış bölge "toparlanıyor" görünür ve hazır olma zamanı en geç
-/// toparlanan kompartımandır.
+/// Bölge durumu tüm kompartımanlarından türetilir: hazır olma zamanı en geç
+/// toparlanan kompartımandır. Toparlanma yüzdesine göre her satır
+/// "Antrenmana Hazır" (%80+), "Kısmi Toparlanma" (%50–79) veya
+/// "Dinlenme Önerilir" (<%50) olarak etiketlenir.
 class MuscleRecoveryCard extends ConsumerStatefulWidget {
   const MuscleRecoveryCard({super.key});
 
@@ -41,9 +43,12 @@ class _MuscleRecoveryCardState extends ConsumerState<MuscleRecoveryCard> {
     final regions = state.regions;
     final now = DateTime.now();
 
+    // "Antrenmana Hazır" (%80+) bölge sayısı.
     final readyCount = MuscleRegion.values.where((r) {
       final readyAt = regions[r]?.readyAt;
-      return readyAt == null || !now.isBefore(readyAt);
+      if (readyAt == null || !now.isBefore(readyAt)) return true;
+      return RecoveryReadiness.fromProgress(state.regionProgressAt(r, now)) ==
+          RecoveryReadiness.ready;
     }).length;
 
     return AppSurface(
@@ -206,7 +211,7 @@ class _FatigueMap extends StatelessWidget {
     final fatigue = <MuscleCompartment, double>{};
     state.compartments.forEach((c, r) {
       if (!now.isBefore(r.readyAt)) return;
-      // Doza bağlı kalan yorgunluk: F(0) × max(0, 1 − t / τ_req).
+      // Doza bağlı kalan yorgunluk: F(0) × (1 − t / τ_req)^1.8.
       final residual = r.residualFatigueAt(now);
       if (residual > 0) fatigue[c] = residual;
     });
@@ -312,10 +317,9 @@ class _RecoveryBar extends StatelessWidget {
     final progress = ready
         ? 1.0
         : (this.progress ?? 1.0).clamp(0.0, 1.0).toDouble();
-    final color = ready
-        ? MuscleRecoveryCard._ready
-        : MuscleRecoveryCard._recovering;
     final percent = (progress * 100).round();
+    final status = RecoveryReadiness.fromPercent(percent);
+    final color = status.color;
 
     final valueStyle = compact
         ? AppText.caption.copyWith(
@@ -370,11 +374,23 @@ class _RecoveryBar extends StatelessWidget {
         if (!ready)
           Padding(
             padding: EdgeInsets.only(left: labelWidth, top: compact ? 3 : 6),
-            child: Text(
-              '${compact ? '' : 'Toparlanıyor · '}'
-              '${_remainingLabel(readyAt!.difference(now))}'
-              '${averageRir != null ? ' · RIR ${averageRir!.toStringAsFixed(1)}' : ''}'
-              '${sufficientStimulus ? ' · Yeterli' : ''}',
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: status.label,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' · ${_remainingLabel(readyAt!.difference(now))}'
+                        '${averageRir != null ? ' · RIR ${averageRir!.toStringAsFixed(1)}' : ''}'
+                        '${sufficientStimulus ? ' · Yeterli' : ''}',
+                  ),
+                ],
+              ),
               style: compact
                   ? AppText.caption.copyWith(fontSize: 11)
                   : AppText.caption,

@@ -290,7 +290,9 @@ class _BiomechanicsInfoSheetState extends State<BiomechanicsInfoSheet> {
         Text(
           'Her alt kas bölgesinin seansta aldığı yük, o bölgenin doyum eşiğine bölünerek '
           'yorgunluk oranı bulunur. Tek bir hareket kası %0\'a düşürmez: 3 set şınav orta '
-          'göğsü yaklaşık %68\'e indirir ve ~19 saatte toparlanır. Tam doyumda süre, bölgenin '
+          'göğsü yaklaşık %68\'e indirir ve ~19 saatte toparlanır. Toparlanma hızlı başlar: '
+          'sürenin yarısında yorgunluğun ~%70\'i gider. %80 ve üstü "Antrenmana Hazır", '
+          '%50–79 "Kısmi Toparlanma", %50 altı "Dinlenme Önerilir" sayılır. Tam doyumda süre, bölgenin '
           'temel süresidir (ör. orta göğüs 48 sa, baldır 28 sa). RIR, set yükünü azaltarak etki eder:',
           style: TextStyle(
             color: AppColors.textMid,

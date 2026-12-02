@@ -13,6 +13,7 @@ import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
+import 'package:calisthenics_app/domain/services/recovery_curve.dart';
 
 /// Kullanıcı mesajından çıkarılan niyet.
 enum CoachIntent {
@@ -95,10 +96,10 @@ const List<String> kCoachQuickQuestions = [
 ];
 
 /// "Antrenmana Hazır" sayılan bölge toparlanma eşiği (%).
-const int kCoachRestedThreshold = 80;
+const int kCoachRestedThreshold = kReadyToTrainPercent;
 
 /// Eşiği aşan bölgeler için kullanıcıya gösterilen durum etiketi.
-const String kCoachReadyLabel = 'Antrenmana Hazır';
+const String kCoachReadyLabel = 'Antrenmana Hazır'; // RecoveryReadiness.ready
 
 /// Başlangıç programı kaydının sabit id'si (tekrar uygulanınca çoğalmaz).
 const String kCoachBeginnerProgramId = 'coach_beginner_program';
@@ -510,7 +511,11 @@ class CoachAssistantService {
       'kası doyum sınırına kadar zorlamadıysan oran hiçbir zaman %0\'a '
       'düşmez; örneğin doyumun yarısı kadar yük aldıysan %50\'den başlarsın.\n'
       '• Ardından oran, gereken süre boyunca (τ_req = τ_base × F^0.80) '
-      'doğrusal olarak %100\'e çıkar. Hafif yük = kısa toparlanma.',
+      '%100\'e çıkar. Eğri hızlı başlar: ilk saatlerde enerji depoları ve '
+      'sinir sistemi hızla yenilenir, sürenin yarısında yorgunluğun ~%70\'i '
+      'gider. Hafif yük = kısa toparlanma.\n'
+      '• %80 ve üstü "Antrenmana Hazır", %50–79 "Kısmi Toparlanma", '
+      '%50 altı "Dinlenme Önerilir" olarak gösterilir.',
     );
 
     _WorstCompartment? worst;

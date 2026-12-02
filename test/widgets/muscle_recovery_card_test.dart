@@ -70,7 +70,13 @@ void main() {
     // Doza bağlı model: yük alan her bölge (omuz, kol, sırt, göğüs, karın)
     // dozuyla orantılı toparlanıyor; yük almayan bacak hazır.
     expect(find.text('Hazır'), findsNWidgets(1));
-    expect(find.textContaining('Toparlanıyor'), findsNWidgets(5));
+    // Toparlanmakta olan 5 bölge, yüzdesine göre durum etiketi taşır.
+    final labelled = find.byWidgetPredicate((w) {
+      if (w is! RichText) return false;
+      final text = w.text.toPlainText();
+      return RecoveryReadiness.values.any((r) => text.startsWith('${r.label} · '));
+    });
+    expect(labelled, findsNWidgets(5));
 
     await tester.tap(find.byKey(const ValueKey('recovery-region-shoulders')));
     await tester.pump();

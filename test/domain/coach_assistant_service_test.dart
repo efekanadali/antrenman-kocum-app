@@ -147,7 +147,8 @@ void main() {
       ).round();
       expect(CoachAssistantService.compartmentPercent(recovery, c, now),
           expected);
-      expect(expected, 70);
+      // Concave eğri: 100 × (1 − 0.6 × 0.5^1.8) ≈ 82.8 (doğrusal: 70).
+      expect(expected, 83);
     });
 
     test('no history: everything ready', () {

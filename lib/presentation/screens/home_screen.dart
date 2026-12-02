@@ -15,6 +15,7 @@ import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -424,13 +425,21 @@ class _TodayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final readyCount = statuses.where((s) => s.ready).length;
+    // "Antrenmana Hazır" (%80+) bölge sayısı.
+    final readyCount = statuses
+        .where(
+          (s) =>
+              RecoveryReadiness.fromProgress(s.progress) ==
+              RecoveryReadiness.ready,
+        )
+        .length;
     final recovering = statuses.where((s) => !s.ready).toList()
       ..sort((a, b) => a.progress.compareTo(b.progress));
     final mostFatigued = recovering.isEmpty ? null : recovering.first;
     final readiness = statuses.isEmpty
         ? 1.0
         : statuses.fold<double>(0, (a, s) => a + s.progress) / statuses.length;
+    final readinessStatus = RecoveryReadiness.fromProgress(readiness);
 
     final radius = BorderRadius.circular(AppRadius.card + 4);
     return DecoratedBox(
@@ -511,27 +520,48 @@ class _TodayCard extends StatelessWidget {
                       ),
                       const SizedBox(width: AppSpace.lg),
                       Semantics(
-                        label: 'Hazırlık yüzde ${(readiness * 100).round()}',
-                        child: SegmentedRing(
-                          value: readiness,
-                          size: 78,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '%${(readiness * 100).round()}',
-                                style: AppText.metricS.copyWith(fontSize: 17),
+                        label: 'Hazırlık yüzde ${(readiness * 100).round()}, '
+                            '${readinessStatus.label}',
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SegmentedRing(
+                              value: readiness,
+                              size: 78,
+                              color: readinessStatus.color,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '%${(readiness * 100).round()}',
+                                    style: AppText.metricS.copyWith(fontSize: 17),
+                                  ),
+                                  Text(
+                                    'hazır',
+                                    style: AppText.caption.copyWith(
+                                      fontSize: 10,
+                                      color: readinessStatus.color,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                'hazır',
+                            ),
+                            const SizedBox(height: 6),
+                            SizedBox(
+                              width: 96,
+                              child: Text(
+                                readinessStatus.label,
+                                key: const ValueKey('home-readiness-status'),
+                                textAlign: TextAlign.center,
                                 style: AppText.caption.copyWith(
-                                  fontSize: 10,
-                                  color: AppColors.ring,
+                                  fontSize: 11,
+                                  color: readinessStatus.color,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -572,7 +602,11 @@ class _TodayCard extends StatelessWidget {
                                   label: 'Toparlandı',
                                 )
                               : MetricValue(
-                                  leading: StatusDot(color: AppColors.amber),
+                                  leading: StatusDot(
+                                    color: RecoveryReadiness.fromProgress(
+                                      mostFatigued.progress,
+                                    ).color,
+                                  ),
                                   value:
                                       '%${(mostFatigued.progress * 100).round()}',
                                   label: mostFatigued.region.label,

@@ -13,6 +13,7 @@ import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class CoachChatScreen extends ConsumerStatefulWidget {
@@ -356,8 +357,7 @@ class _ReadinessRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rested = readiness.percent >= kCoachRestedThreshold;
-    final color = rested ? AppColors.emerald : AppColors.amber;
+    final color = RecoveryReadiness.fromPercent(readiness.percent).color;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(

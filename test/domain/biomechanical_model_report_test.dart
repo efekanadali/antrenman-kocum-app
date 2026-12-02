@@ -63,6 +63,39 @@ void main() {
       );
     });
 
+    test('concave eğri: t=0 %68.1, τ_req/2 ≈ %90.8, 10–12 sa sonra %90+, '
+        't=τ_req %100', () {
+      double at(double hours) =>
+          midChest.progressAt(
+            completedAt.add(Duration(minutes: (hours * 60).round())),
+          ) *
+          100;
+      final tau = midChest.recoveryHours;
+      double linear(double hours) =>
+          100 * (1 - midChest.fatigue * (1 - hours / tau));
+
+      expect(at(0), closeTo(68.1, 0.05));
+      expect(at(tau / 2), closeTo(90.8, 0.1));
+      expect(at(tau / 2), greaterThan(linear(tau / 2)));
+      for (final h in [10.0, 11.0, 12.0]) {
+        expect(at(h), greaterThanOrEqualTo(90), reason: '$h sa');
+      }
+      for (final h in [2.0, 4.0, 6.0, 8.0]) {
+        expect(at(h), greaterThan(linear(h)), reason: '$h sa');
+      }
+      expect(
+        midChest.progressAt(
+          completedAt.add(Duration(minutes: (tau * 60).ceil())),
+        ),
+        1.0,
+      );
+      expect(RecoveryReadiness.fromPercent(at(0)), RecoveryReadiness.partial);
+      expect(
+        RecoveryReadiness.fromPercent(at(10)),
+        RecoveryReadiness.ready,
+      );
+    });
+
     test('9 set yoğun göğüs seansı doyuma yaklaşır, süre uzar', () {
       final heavy = buildCompartmentRecovery(
         compartmentLoad: _session(

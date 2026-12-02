@@ -2,6 +2,7 @@
 
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/services/muscle_key_mapper.dart';
+import 'package:calisthenics_app/domain/services/recovery_curve.dart';
 
 /// Toparlanma takibinde kullanılan 6 ana kas grubu.
 ///
@@ -38,15 +39,14 @@ class MuscleRecoveryRecord {
   DateTime get readyAt =>
       lastTrainedAt.add(Duration(minutes: (recoveryHours * 60).round()));
 
-  /// [now] anında kalan yorgunluk `F(0) × max(0, 1 − t / τ_req)`.
-  double residualFatigueAt(DateTime now) {
-    if (fatigue <= 0 || recoveryHours <= 0) return 0.0;
-    final elapsedHours = now.difference(lastTrainedAt).inMinutes / 60.0;
-    final remaining = 1 - (elapsedHours < 0 ? 0.0 : elapsedHours) / recoveryHours;
-    return fatigue * (remaining > 0 ? remaining : 0.0);
-  }
+  /// [now] anında kalan yorgunluk `F(0) × (1 − clamp(t / τ_req, 0, 1))^1.8`.
+  double residualFatigueAt(DateTime now) => residualFatigueOnCurve(
+        fatigue: fatigue,
+        requiredHours: recoveryHours,
+        elapsedHours: now.difference(lastTrainedAt).inMinutes / 60.0,
+      );
 
-  /// 0.0 – 1.0 arası toparlanma oranı `1 − F(0) × max(0, 1 − t / τ_req)`.
+  /// 0.0 – 1.0 arası toparlanma oranı `1 − F(0) × (1 − p)^1.8`.
   double progressAt(DateTime now) => 1 - residualFatigueAt(now);
 
   bool isReadyAt(DateTime now) => !now.isBefore(readyAt);

@@ -50,13 +50,48 @@ void main() {
       expect(requiredRecoveryHours(MuscleCompartment.quads, 0), 0);
     });
 
-    test('R(t) doğrusal olarak 100\'e çıkar ve τ_req sonrası 100 kalır', () {
+    test('R(t) hızlı başlayan eğriyle 100\'e çıkar ve τ_req sonrası 100 kalır',
+        () {
       double r(double t) =>
           recoveryPercentAt(fatigue: 0.4, requiredHours: 20, elapsedHours: t);
+      double linear(double t) => 100 * (1 - 0.4 * (1 - t / 20));
       expect(r(0), closeTo(60, 1e-9));
-      expect(r(10), closeTo(80, 1e-9));
+      // 100 × (1 − 0.4 × 0.5^1.8)
+      expect(r(10), closeTo(100 * (1 - 0.4 * math.pow(0.5, 1.8)), 1e-9));
+      expect(r(10), closeTo(88.513, 1e-3));
       expect(r(20), closeTo(100, 1e-9));
       expect(r(50), closeTo(100, 1e-9));
+      // Ara saatlerde doğrusal modelden hızlı ve monoton artar.
+      var previous = r(0);
+      for (var t = 1.0; t < 20; t++) {
+        expect(r(t), greaterThan(linear(t)), reason: 't=$t');
+        expect(r(t), greaterThan(previous), reason: 't=$t');
+        previous = r(t);
+      }
+    });
+
+    test('recoveryFraction = 1 − (1 − p)^1.8, p [0, 1] aralığına kısılır', () {
+      expect(recoveryCurveFraction(0), 0);
+      expect(recoveryCurveFraction(1), 1);
+      expect(recoveryCurveFraction(-0.5), 0);
+      expect(recoveryCurveFraction(2), 1);
+      expect(recoveryCurveFraction(0.5), closeTo(0.7128, 1e-4));
+      expect(
+        recoveryCurveFraction(0.25),
+        closeTo(1 - math.pow(0.75, 1.8), 1e-12),
+      );
+    });
+
+    test('hazırbulunuşluk etiketleri: %80+ / %50–79 / <%50', () {
+      expect(RecoveryReadiness.fromPercent(100), RecoveryReadiness.ready);
+      expect(RecoveryReadiness.fromPercent(80), RecoveryReadiness.ready);
+      expect(RecoveryReadiness.fromPercent(79), RecoveryReadiness.partial);
+      expect(RecoveryReadiness.fromPercent(50), RecoveryReadiness.partial);
+      expect(RecoveryReadiness.fromPercent(49), RecoveryReadiness.rest);
+      expect(RecoveryReadiness.fromProgress(0.681), RecoveryReadiness.partial);
+      expect(RecoveryReadiness.ready.label, 'Antrenmana Hazır');
+      expect(RecoveryReadiness.partial.label, 'Kısmi Toparlanma');
+      expect(RecoveryReadiness.rest.label, 'Dinlenme Önerilir');
     });
 
     test('Yeterli Çalıştı ⇔ MLI ≥ MLI_MEV', () {
@@ -123,8 +158,11 @@ void main() {
         completedAt: second,
         previous: first,
       );
-      // Artık: 0.5 × (1 − 0.5) = 0.25 → F = 0.45
-      expect(records[MuscleCompartment.biceps]!.fatigue, closeTo(0.45, 1e-3));
+      // Artık: 0.5 × (1 − 0.5)^1.8 ≈ 0.1436 → F ≈ 0.3436
+      expect(
+        records[MuscleCompartment.biceps]!.fatigue,
+        closeTo(0.5 * math.pow(0.5, 1.8) + 0.2, 1e-3),
+      );
     });
 
     test('boş / sıfır yük kayıt üretmez', () {
@@ -247,11 +285,12 @@ void main() {
         sufficientStimulus: false,
       );
       final merged = mergeCompartmentRecovery(existing, incoming);
-      // Artık: 0.6 × (1 − 10/20) = 0.3 → F = 0.5
-      expect(merged.fatigue, closeTo(0.5, 1e-12));
+      // Artık: 0.6 × (1 − 10/20)^1.8 ≈ 0.1723 → F ≈ 0.3723
+      final f = 0.6 * math.pow(0.5, 1.8) + 0.2;
+      expect(merged.fatigue, closeTo(f, 1e-12));
       expect(
         merged.recoveryHours,
-        closeTo(_tau(MuscleCompartment.biceps, 0.5), 1e-9),
+        closeTo(_tau(MuscleCompartment.biceps, f), 1e-9),
       );
       expect(merged.lastTrainedAt, t0);
       expect(merged.averageRir, 1);
@@ -299,16 +338,17 @@ void main() {
           fatigue: 0.2,
         ),
       );
-      expect(merged.fatigue, closeTo(0.5, 1e-12));
+      final f = 0.6 * math.pow(0.5, 1.8) + 0.2;
+      expect(merged.fatigue, closeTo(f, 1e-12));
       expect(
         merged.recoveryHours,
-        closeTo(_tau(MuscleCompartment.biceps, 0.5), 1e-9),
+        closeTo(_tau(MuscleCompartment.biceps, f), 1e-9),
       );
     });
   });
 
   group('eski kayıtlarla uyumluluk', () {
-    test('fatigue alanı olmayan kayıt eski doğrusal modelle aynıdır', () {
+    test('fatigue alanı olmayan kayıt F = 1 kabul edilir', () {
       final legacy = MuscleRecoveryRecord.fromMap({
         'muscle': 'chest',
         'lastTrainedAt': t0.toIso8601String(),
@@ -319,7 +359,7 @@ void main() {
       expect(legacy.fatigue, 1.0);
       expect(
         legacy.progressAt(t0.add(const Duration(hours: 12))),
-        closeTo(0.25, 1e-12),
+        closeTo(1 - math.pow(0.75, 1.8), 1e-12),
       );
     });
   });
