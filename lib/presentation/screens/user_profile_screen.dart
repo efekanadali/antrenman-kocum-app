@@ -20,6 +20,7 @@ import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
+import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class UserProfileScreen extends StatelessWidget {
@@ -1277,6 +1278,12 @@ class _SettingsSection extends ConsumerWidget {
           icon: Icons.history_outlined,
           label: 'Antrenman Geçmişi',
           onTap: onHistoryTap,
+        ),
+        _SettingsRow(
+          key: const ValueKey('profile-scientific-model-row'),
+          icon: Icons.science_outlined,
+          label: 'Bilimsel Model ve Referanslar',
+          onTap: () => showScientificModelSheet(context),
         ),
         _SettingsRow(
           icon: Icons.dark_mode_outlined,

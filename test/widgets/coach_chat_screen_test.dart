@@ -8,6 +8,7 @@ import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/coach_chat_screen.dart';
+import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +62,13 @@ void main() {
     for (final q in kCoachQuickQuestions) {
       expect(find.text(q), findsWidgets, reason: q);
     }
+  });
+
+  testWidgets('shows physiological reference note under the header',
+      (tester) async {
+    await _pump(tester);
+    expect(find.byKey(const ValueKey('coach-reference-note')), findsOneWidget);
+    expect(find.text(kCoachReferenceNote), findsOneWidget);
   });
 
   testWidgets('chip sends the question and shows RIR/MLI answer',

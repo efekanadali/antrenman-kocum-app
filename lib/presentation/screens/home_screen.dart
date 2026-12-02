@@ -16,6 +16,7 @@ import 'package:calisthenics_app/presentation/providers/workout_history_provider
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
+import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -360,6 +361,11 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
               workout: plan.insight(HomeTodayScreen._todayWorkout),
               data: data,
               statuses: statuses,
+            ),
+            const ReferenceNote(
+              kRecoveryReferenceNote,
+              key: ValueKey('home-recovery-reference-note'),
+              padding: EdgeInsets.fromLTRB(4, AppSpace.md, 4, 0),
             ),
             const SizedBox(height: AppSpace.xl),
             _AnalysisCard(data: data),

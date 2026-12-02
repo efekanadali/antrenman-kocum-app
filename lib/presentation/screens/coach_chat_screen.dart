@@ -14,6 +14,7 @@ import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
+import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class CoachChatScreen extends ConsumerStatefulWidget {
@@ -141,6 +142,16 @@ class _CoachChatScreenState extends ConsumerState<CoachChatScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+            const ReferenceNote(
+              kCoachReferenceNote,
+              key: ValueKey('coach-reference-note'),
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.page,
+                0,
+                AppSpace.page,
+                AppSpace.md,
               ),
             ),
             _QuickQuestions(onTap: _send),
