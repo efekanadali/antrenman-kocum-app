@@ -385,12 +385,27 @@ class _DashboardHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final dateLabel =
         '${_weekdayNames[today.weekday - 1]} · ${today.day} ${_monthNames[today.month - 1]}';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Text(trUpper(dateLabel), style: AppText.sectionLabel),
-        const SizedBox(height: 6),
-        Text('Bugün', style: AppText.pageTitle),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(trUpper(dateLabel), style: AppText.sectionLabel),
+              const SizedBox(height: 6),
+              Text('Bugün', style: AppText.pageTitle),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.md),
+        GhostButton(
+          key: const ValueKey('home-coach-assistant'),
+          label: 'Koç Asistanı',
+          icon: Icons.forum_outlined,
+          height: 40,
+          onPressed: () => Navigator.of(context).pushNamed(AppRoutes.coachChat),
+        ),
       ],
     );
   }

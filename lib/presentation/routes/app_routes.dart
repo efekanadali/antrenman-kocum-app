@@ -19,6 +19,7 @@ import 'package:calisthenics_app/presentation/screens/custom_program_day_session
 import 'package:calisthenics_app/presentation/screens/main_swipe_shell.dart';
 import 'package:calisthenics_app/presentation/screens/workout_history_screen.dart';
 import 'package:calisthenics_app/presentation/screens/analytics_screen.dart';
+import 'package:calisthenics_app/presentation/screens/coach_chat_screen.dart';
 
 class AppRoutes {
   static const String home = '/';
@@ -37,6 +38,7 @@ class AppRoutes {
   static const String totalTime = '/profile/total-time';
   static const String workoutHistory = '/profile/workout-history';
   static const String analytics = '/profile/analytics';
+  static const String coachChat = '/coach';
 
   static const List<String> _tabOrder = [
     home,
@@ -184,6 +186,11 @@ class AppRoutes {
       case analytics:
         return _buildSlideRoute(
           page: const AnalyticsScreen(),
+          settings: settings,
+        );
+      case coachChat:
+        return _buildSlideRoute(
+          page: const CoachChatScreen(),
           settings: settings,
         );
       default:
