@@ -45,6 +45,14 @@ class AppPalette {
     required this.anatomyMuscle,
     required this.anatomyBase,
     required this.chartSteps,
+    required this.brandEmerald,
+    required this.brandCoral,
+    required this.brandCobalt,
+    required this.brandIndigo,
+    required this.brandAmber,
+    required this.brandTeal,
+    required this.navHighlight,
+    required this.tintAlpha,
   });
 
   final Brightness brightness;
@@ -74,6 +82,20 @@ class AppPalette {
   final Color anatomyMuscle;
   final Color anatomyBase;
   final List<Color> chartSteps;
+
+  // ─── Marka vurguları (ikon kutucukları, bölge renkleri, ışıltılar) ───────
+  final Color brandEmerald;
+  final Color brandCoral;
+  final Color brandCobalt;
+  final Color brandIndigo;
+  final Color brandAmber;
+  final Color brandTeal;
+
+  /// Alt navigasyonda aktif sekmenin hap vurgusu ve ikon rengi.
+  final Color navHighlight;
+
+  /// Renkli ikon kutucuklarının yumuşak zemin opaklığı.
+  final double tintAlpha;
 
   bool get isDark => brightness == Brightness.dark;
 
@@ -113,36 +135,45 @@ class AppPalette {
       Color(0xFFD1D5DB),
       Color(0xFFE5E7EB),
     ],
+    brandEmerald: Color(0xFF10B981),
+    brandCoral: Color(0xFFF97316),
+    brandCobalt: Color(0xFF3B82F6),
+    brandIndigo: Color(0xFF6366F1),
+    brandAmber: Color(0xFFF59E0B),
+    brandTeal: Color(0xFF14B8A6),
+    navHighlight: Color(0xFF10B981),
+    tintAlpha: 0.12,
   );
 
-  /// Koyu tema: derin mat obsidyen ve atletik yeşil vurgu.
+  /// Koyu tema: derin antrasit-lacivert zemin, katmanlı koyu kart yüzeyleri,
+  /// atletik yeşil vurgu ve karanlıkta göz yormayan canlı-pastel marka tonları.
   static const AppPalette dark = AppPalette(
     brightness: Brightness.dark,
-    background: Color(0xFF0B0D10),
-    surface: Color(0xFF13161C),
-    surfaceRaised: Color(0xFF1A1E26),
-    hairline: Color(0x14FFFFFF),
-    hairlineStrong: Color(0x1FFFFFFF),
+    background: Color(0xFF0F131A),
+    surface: Color(0xFF181E29),
+    surfaceRaised: Color(0xFF1F2633),
+    hairline: Color(0xFF262F40),
+    hairlineStrong: Color(0xFF334056),
     accent: Color(0xFFA3E635),
     accentSoft: Color(0xFFBEF264),
-    onAccent: Color(0xFF0B0D10),
+    onAccent: Color(0xFF0F131A),
     activation: Color(0xFFA3E635),
-    onActivation: Color(0xFF0B0D10),
+    onActivation: Color(0xFF0F131A),
     ring: Color(0xFFA3E635),
-    emerald: Color(0xFF10B981),
-    emeraldSoft: Color(0xFF34D399),
-    amber: Color(0xFFF59E0B),
-    danger: Color(0xFFEF4444),
-    nordicIce: Color(0xFF38BDF8),
+    emerald: Color(0xFF34D399),
+    emeraldSoft: Color(0xFF6EE7B7),
+    amber: Color(0xFFFBBF24),
+    danger: Color(0xFFF87171),
+    nordicIce: Color(0xFF60A5FA),
     textHigh: Color(0xFFF2F4F7),
     textMid: Color(0xFF9BA3AF),
     textMuted: Color(0xFF6B7280),
     chartNeutral: Color(0x38FFFFFF),
-    heroTop: Color(0xFF20242E),
+    heroTop: Color(0xFF1F2633),
     heroGlow: Color(0x14FFFFFF),
     shadow: Color(0x66000000),
-    anatomyMuscle: Color(0xFF242934),
-    anatomyBase: Color(0xFF1C2029),
+    anatomyMuscle: Color(0xFF2A3344),
+    anatomyBase: Color(0xFF202836),
     chartSteps: [
       Color(0xFFF2F4F7),
       Color(0x99FFFFFF),
@@ -150,6 +181,14 @@ class AppPalette {
       Color(0x38FFFFFF),
       Color(0x1FFFFFFF),
     ],
+    brandEmerald: Color(0xFF34D399),
+    brandCoral: Color(0xFFFB923C),
+    brandCobalt: Color(0xFF60A5FA),
+    brandIndigo: Color(0xFF818CF8),
+    brandAmber: Color(0xFFFBBF24),
+    brandTeal: Color(0xFF2DD4BF),
+    navHighlight: Color(0xFFA3E635),
+    tintAlpha: 0.18,
   );
 }
 
@@ -231,6 +270,25 @@ class AppColors {
 
   /// Yığılmış barlarda sıralı payları ayırmak için tek tonlu basamaklar.
   static List<Color> get chartSteps => _p.chartSteps;
+
+  // ─── Marka Vurguları ───────────────────────────────────────────────────────
+  // Yalnızca ikon kutucukları, kas bölgesi çubukları ve hafif ışıltılar gibi
+  // ikincil renk dokunuşlarında kullanılır; ana CTA her zaman [accent].
+  static Color get brandEmerald => _p.brandEmerald;
+  static Color get brandCoral => _p.brandCoral;
+  static Color get brandCobalt => _p.brandCobalt;
+  static Color get brandIndigo => _p.brandIndigo;
+  static Color get brandAmber => _p.brandAmber;
+  static Color get brandTeal => _p.brandTeal;
+
+  /// Aktif alt navigasyon sekmesinin hap vurgusu.
+  static Color get navHighlight => _p.navHighlight;
+
+  /// Renkli ikon kutucuğu zemini: açık temada %12, koyu temada %18 opaklık.
+  static double get tintAlpha => _p.tintAlpha;
+
+  /// [color] tonunun yumuşak (pastel) zemin hali.
+  static Color tint(Color color) => color.withValues(alpha: _p.tintAlpha);
 }
 
 class AppTheme {

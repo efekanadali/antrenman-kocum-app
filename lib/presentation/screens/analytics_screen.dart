@@ -7,6 +7,7 @@ import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -518,7 +519,7 @@ class _MuscleDistributionCard extends StatelessWidget {
                 if (rank > 0) const SizedBox(height: AppSpace.lg),
                 _MuscleBar(
                   label: _muscleLabels[i],
-                  highlight: rank == 0,
+                  color: MuscleRegion.values[i].color,
                   fraction: max <= 0 ? 0 : data.muscleTotals[i] / max,
                   share: data.muscleTotals[i] / sum,
                   value: data.muscleTotals[i],
@@ -535,14 +536,16 @@ class _MuscleDistributionCard extends StatelessWidget {
 class _MuscleBar extends StatelessWidget {
   const _MuscleBar({
     required this.label,
-    required this.highlight,
+    required this.color,
     required this.fraction,
     required this.share,
     required this.value,
   });
 
   final String label;
-  final bool highlight;
+
+  /// Bölgenin atletik vurgu rengi ([MuscleRegionStyle]).
+  final Color color;
   final double fraction;
   final double share;
   final double value;
@@ -566,7 +569,7 @@ class _MuscleBar extends StatelessWidget {
               minHeight: 3,
               backgroundColor: AppColors.hairline,
               valueColor: AlwaysStoppedAnimation<Color>(
-                highlight ? AppColors.textHigh : AppColors.chartNeutral,
+                color,
               ),
             ),
           ),

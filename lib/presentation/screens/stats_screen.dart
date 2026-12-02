@@ -8,6 +8,7 @@ import 'package:calisthenics_app/presentation/providers/custom_program_provider.
 import 'package:calisthenics_app/presentation/screens/home_screen.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/domain/enums/exercise_type.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
@@ -252,6 +253,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               duration: '35-45 dk',
               location: 'Ev & Park',
               icon: Icons.home_outlined,
+              color: AppColors.brandEmerald,
               onTap: () => Navigator.pushNamed(
                 context,
                 AppRoutes.customProgramDetail,
@@ -266,6 +268,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               duration: '45-60 dk',
               location: 'Spor Salonu',
               icon: Icons.fitness_center_outlined,
+              color: AppColors.brandCobalt,
               onTap: () => Navigator.pushNamed(
                 context,
                 AppRoutes.customProgramDetail,
@@ -583,20 +586,15 @@ class _SessionCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: isNext
-                            ? AppColors.emerald.withValues(alpha: 0.12)
-                            : AppColors.surfaceRaised,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        Icons.fitness_center_outlined,
-                        size: 20,
-                        color: isNext ? AppColors.emerald : AppColors.textMid,
-                      ),
+                    // Günün baskın kas bölgesinin rengi.
+                    TintedIconBox(
+                      icon: Icons.fitness_center_outlined,
+                      color: regions.isEmpty
+                          ? AppColors.brandEmerald
+                          : regions.first.color,
+                      size: 48,
+                      iconSize: 20,
+                      radius: 12,
                     ),
                     const SizedBox(width: AppSpace.md),
                     Expanded(
@@ -700,6 +698,7 @@ class _ProgramTypeCard extends StatelessWidget {
     required this.duration,
     required this.location,
     required this.icon,
+    required this.color,
     required this.onTap,
   });
 
@@ -709,6 +708,9 @@ class _ProgramTypeCard extends StatelessWidget {
   final String duration;
   final String location;
   final IconData icon;
+
+  /// Kategori rengi (ev: zümrüt, salon: kobalt).
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -732,15 +734,12 @@ class _ProgramTypeCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 44.0,
-                      height: 44.0,
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSoft,
-                        borderRadius: BorderRadius.circular(12.0),
-                        border: Border.all(color: AppColors.border, width: 1.0),
-                      ),
-                      child: Icon(icon, color: AppColors.volcanic, size: 22.0),
+                    TintedIconBox(
+                      icon: icon,
+                      color: color,
+                      size: 44.0,
+                      iconSize: 22.0,
+                      radius: 12.0,
                     ),
                     const SizedBox(width: 12.0),
                     Expanded(

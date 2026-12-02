@@ -61,6 +61,9 @@ class GhostButton extends StatelessWidget {
     this.expand = false,
     this.height = 44,
     this.foregroundColor,
+    this.backgroundColor,
+    this.borderColor,
+    this.iconColor,
   });
 
   final String label;
@@ -69,6 +72,15 @@ class GhostButton extends StatelessWidget {
   final bool expand;
   final double height;
   final Color? foregroundColor;
+
+  /// İsteğe bağlı hafif renkli zemin (varsayılan saydam).
+  final Color? backgroundColor;
+
+  /// İsteğe bağlı kenar rengi (varsayılan [AppColors.hairlineStrong]).
+  final Color? borderColor;
+
+  /// İsteğe bağlı ikon rengi (varsayılan metin rengi).
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -79,10 +91,11 @@ class GhostButton extends StatelessWidget {
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
           foregroundColor: foregroundColor ?? AppColors.textHigh,
+          backgroundColor: backgroundColor,
           // Yan yana iki buton dar ekranda sığsın diye iç boşluk dengeli.
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
           side: BorderSide(
-            color: AppColors.hairlineStrong,
+            color: borderColor ?? AppColors.hairlineStrong,
             width: AppSpace.hairline,
           ),
           shape: RoundedRectangleBorder(
@@ -92,6 +105,7 @@ class GhostButton extends StatelessWidget {
         child: _ButtonContent(
           label: label,
           icon: icon,
+          iconColor: iconColor,
           iconSize: 16,
           gap: 6,
           style: AppText.button.copyWith(fontSize: 14),
@@ -107,6 +121,7 @@ class _ButtonContent extends StatelessWidget {
   const _ButtonContent({
     required this.label,
     required this.icon,
+    this.iconColor,
     required this.iconSize,
     required this.gap,
     required this.style,
@@ -114,6 +129,7 @@ class _ButtonContent extends StatelessWidget {
 
   final String label;
   final IconData? icon;
+  final Color? iconColor;
   final double iconSize;
   final double gap;
   final TextStyle style;
@@ -127,7 +143,7 @@ class _ButtonContent extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: iconSize),
+            Icon(icon, size: iconSize, color: iconColor),
             SizedBox(width: gap),
           ],
           Text(label, style: style, maxLines: 1, softWrap: false),

@@ -14,3 +14,4 @@ export 'section_header.dart';
 export 'segmented_bar.dart';
 export 'segmented_ring.dart';
 export 'status_dot.dart';
+export 'tinted_icon_box.dart';

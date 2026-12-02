@@ -411,6 +411,9 @@ class _DashboardHeader extends StatelessWidget {
           label: 'Koç Asistanı',
           icon: Icons.forum_outlined,
           height: 40,
+          backgroundColor: AppColors.brandTeal.withValues(alpha: 0.10),
+          borderColor: AppColors.brandTeal.withValues(alpha: 0.35),
+          iconColor: AppColors.brandTeal,
           onPressed: () => Navigator.of(context).pushNamed(AppRoutes.coachChat),
         ),
       ],
@@ -446,6 +449,10 @@ class _TodayCard extends StatelessWidget {
         ? 1.0
         : statuses.fold<double>(0, (a, s) => a + s.progress) / statuses.length;
     final readinessStatus = RecoveryReadiness.fromProgress(readiness);
+    // Toparlanma durumuna göre üst köşe ışıltısı (Hazır / Kısmi / Dinlenme).
+    final glow = readinessStatus.color.withValues(
+      alpha: AppColors.isDark ? 0.16 : 0.12,
+    );
 
     final radius = BorderRadius.circular(AppRadius.card + 4);
     return DecoratedBox(
@@ -487,6 +494,22 @@ class _TodayCard extends StatelessWidget {
                         AppColors.heroGlow,
                         AppColors.heroGlow.withValues(alpha: 0),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: -130,
+              right: -110,
+              width: 280,
+              height: 280,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: const ValueKey('home-readiness-glow'),
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      colors: [glow, glow.withValues(alpha: 0)],
                     ),
                   ),
                 ),
@@ -1107,16 +1130,28 @@ class AppBottomNavItem extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+        // Hap vurgusunun dikey payı iç boşluktan düşülür; yükseklik değişmez.
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 22,
-              color: selected ? AppColors.accent : AppColors.textMuted,
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              decoration: BoxDecoration(
+                color: selected
+                    ? AppColors.tint(AppColors.navHighlight)
+                    : AppColors.navHighlight.withValues(alpha: 0),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Icon(
+                icon,
+                size: 22,
+                color: selected ? AppColors.navHighlight : AppColors.textMuted,
+              ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(
               label,
               style: AppText.caption.copyWith(

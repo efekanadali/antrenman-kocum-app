@@ -19,6 +19,7 @@ import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
@@ -1265,28 +1266,33 @@ class _SettingsSection extends ConsumerWidget {
       children: [
         _SettingsRow(
           icon: Icons.straighten_outlined,
+          color: AppColors.brandEmerald,
           label: 'Sporcu Profili & Ölçüler',
           onTap: onAthleteTap,
         ),
         _SettingsRow(
           key: const ValueKey('profile-analytics-row'),
           icon: Icons.insights_outlined,
+          color: AppColors.brandCobalt,
           label: 'Analiz',
           onTap: onAnalyticsTap,
         ),
         _SettingsRow(
           icon: Icons.history_outlined,
+          color: AppColors.brandAmber,
           label: 'Antrenman Geçmişi',
           onTap: onHistoryTap,
         ),
         _SettingsRow(
           key: const ValueKey('profile-scientific-model-row'),
           icon: Icons.science_outlined,
+          color: AppColors.brandTeal,
           label: 'Bilimsel Model ve Referanslar',
           onTap: () => showScientificModelSheet(context),
         ),
         _SettingsRow(
           icon: Icons.dark_mode_outlined,
+          color: AppColors.brandIndigo,
           label: 'Koyu Tema (Dark Mode)',
           trailing: Switch(
             key: const ValueKey('profile-dark-mode-switch'),
@@ -1310,12 +1316,16 @@ class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     super.key,
     required this.icon,
+    required this.color,
     required this.label,
     required this.onTap,
     this.trailing,
   });
 
   final IconData icon;
+
+  /// İkon kutucuğunun anlam rengi (pastel zemin + canlı ikon).
+  final Color color;
   final String label;
   final VoidCallback onTap;
   final Widget? trailing;
@@ -1331,15 +1341,7 @@ class _SettingsRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceRaised,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, size: 18, color: AppColors.textMid),
-            ),
+            TintedIconBox(icon: icon, color: color),
             const SizedBox(width: AppSpace.md),
             Expanded(
               child: Text(
@@ -1594,9 +1596,7 @@ class MuscleDistributionCard extends StatelessWidget {
                           minHeight: 3,
                           backgroundColor: AppColors.hairline,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            i == 0
-                                ? AppColors.textHigh
-                                : AppColors.chartNeutral,
+                            item.key.color,
                           ),
                         ),
                       ),
