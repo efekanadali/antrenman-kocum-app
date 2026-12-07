@@ -23,6 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/enums/muscle_group.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
+import 'package:calisthenics_app/domain/services/form_kinematics.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/app_segmented_control.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/app_surface.dart';
@@ -52,6 +53,40 @@ class ExerciseFormPreview extends StatefulWidget {
     final name = _idLabels[exercise.id] ?? spec.label;
     return '${spec.category.label} · $name';
   }
+
+  /// Kartın altında gösterilen tek cümlelik "Biyomekanik Form Farkı".
+  static String formCueFor(Exercise exercise) =>
+      biomechanicalFormCue(exercise);
+
+  /// Varyasyon geometrisi (testler için): çizimde gerçekten uygulanan
+  /// kinematik değerler. Açılar derece; uzunluklar figür birimi.
+  ///
+  /// * `bodyAngleTop` / `bodyAngleBottom`: yan görünümde ayak bileği → omuz
+  ///   çizgisinin yatayla açısı (+ baş yukarı), Başlangıç / Bitiş.
+  /// * `torsoAxis`: Bitiş fazında gövdenin (kalça → omuz) yatayla açısı.
+  /// * `leanOffset`: Başlangıçta omzun el bileğinin önüne kayması.
+  /// * `platform`: yükseltinin olduğu uç.
+  /// * `frontHandHalfWidth` / `frontElbowHalfWidth`: ön görünümde el ve
+  ///   (Bitiş fazında) dirsek yarı aralığı; `frontStanceHalfWidth` ayak.
+  /// * `frontElbowInner`: ön görünümde Bitiş fazında (çalışan, destek)
+  ///   dirsek iç açıları; `frontKneeInner` aynı sırayla diz.
+  /// * `hipFlexion`: Bitiş fazında gövde ile bacak arası kalça fleksiyonu.
+  @visibleForTesting
+  static ({
+    FormKinematics kinematics,
+    double bodyAngleTop,
+    double bodyAngleBottom,
+    double torsoAxis,
+    double leanOffset,
+    FormPlatform platform,
+    double frontHandHalfWidth,
+    double frontElbowHalfWidth,
+    double frontStanceHalfWidth,
+    (double, double) frontElbowInner,
+    (double, double) frontKneeInner,
+    double hipFlexion,
+  })
+  geometry(Exercise exercise) => _geometry(exercise);
 
   /// Eşleme denetimi (testler için): hareketin kalıbı, varyantı, varsayılan
   /// kamera açısı, izometrik sabit tutuş olup olmadığı ve katalog tablosundan
@@ -84,6 +119,43 @@ class ExerciseFormPreview extends StatefulWidget {
 
   @override
   State<ExerciseFormPreview> createState() => _ExerciseFormPreviewState();
+}
+
+/// Oynatma kontrollerinin üstündeki tek cümlelik biyomekanik form farkı.
+class _FormCue extends StatelessWidget {
+  const _FormCue({required this.cue});
+
+  final String cue;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Biyomekanik form farkı: $cue',
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: 'FORM FARKI  ',
+              style: AppText.sectionLabel.copyWith(
+                fontSize: 11.5,
+                color: AppColors.textMid,
+              ),
+            ),
+            TextSpan(text: cue),
+          ],
+        ),
+        key: const ValueKey('form-cue'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.caption.copyWith(
+          fontSize: 12.5,
+          height: 1.35,
+          color: AppColors.textMid,
+        ),
+      ),
+    );
+  }
 }
 
 /// İzometrik hareketlerde oynatma / faz seçici yerine gösterilen rozet.
@@ -145,7 +217,9 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
   late _Variant _variant = _classify(widget.exercise);
   late Map<_Part, double> _intensity = _partIntensities(widget.exercise);
   late String _label = ExerciseFormPreview.patternLabelFor(widget.exercise);
-  late _Grip _grip = _gripFor(widget.exercise.id, _variant);
+  late _Spec _spec = _resolveSpec(widget.exercise);
+  late _Grip _grip = _resolveGrip(widget.exercise, _variant);
+  late String _cue = biomechanicalFormCue(widget.exercise);
   late bool _frontView = _defaultFront(widget.exercise, _variant);
 
   @override
@@ -179,7 +253,9 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
       _variant = _classify(widget.exercise);
       _intensity = _partIntensities(widget.exercise);
       _label = ExerciseFormPreview.patternLabelFor(widget.exercise);
-      _grip = _gripFor(widget.exercise.id, _variant);
+      _spec = _resolveSpec(widget.exercise);
+      _grip = _resolveGrip(widget.exercise, _variant);
+      _cue = biomechanicalFormCue(widget.exercise);
       _frontView = _defaultFront(widget.exercise, _variant);
       _photos = null;
       _resolvePhotos();
@@ -242,7 +318,7 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
 
   @override
   Widget build(BuildContext context) {
-    final spec = _specFor(_variant);
+    final spec = _spec;
     final photos = _photos;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // Açık temada daha koyu anatomi tonu kart zemininden daha iyi ayrışır.
@@ -345,6 +421,8 @@ class _ExerciseFormPreviewState extends State<ExerciseFormPreview>
               ),
             ),
           ),
+          const SizedBox(height: AppSpace.md),
+          _FormCue(cue: _cue),
           const SizedBox(height: AppSpace.md),
           const Hairline(),
           const SizedBox(height: AppSpace.xs),
@@ -494,6 +572,7 @@ enum _Variant {
   kneePushUp,
   declinePushUp,
   pseudoPlanchePushUp,
+  plancheLean,
   benchPress,
   inclineBenchPress,
   machineChestPress,
@@ -742,6 +821,11 @@ _Variant? _classifyByName(Exercise exercise) {
   final key = ' ${_normalize('${exercise.id} ${exercise.name}')} ';
   bool any(List<String> l) => l.any(key.contains);
 
+  // Kalça açılı çekiş (L-Sit Pull-up) L-sit tutuşuna değil barfikse düşer.
+  if (any(['l sit']) && any(['pull up', 'pullup', 'chin up', 'barfiks'])) {
+    return _Variant.pullUp;
+  }
+
   // İzometrik tutuşlar
   if (any(['hold', 'tutus'])) {
     if (any(['chin', 'pull up', 'barfiks'])) return _Variant.pullUpHold;
@@ -757,6 +841,7 @@ _Variant? _classifyByName(Exercise exercise) {
   if (any(['front lever'])) {
     return any(['raise']) ? _Variant.frontLeverRaise : _Variant.tuckFrontLever;
   }
+  if (any(['planche lean'])) return _Variant.plancheLean;
   if (any(['planche'])) {
     return any(['push', 'sinav'])
         ? _Variant.pseudoPlanchePushUp
@@ -1112,6 +1197,22 @@ class _Pose {
   /// Omuz elevasyonu (shrug / skapular aktivasyon).
   final double lift;
 
+  /// Bacak hedefini değiştirir (uzak bacak yakın bacağı izler).
+  _Pose withLeg({required Offset ankle, Offset? knee, double? foot}) => _Pose(
+    hip: hip,
+    torso: torso,
+    head: head,
+    hand: hand,
+    handRel: handRel,
+    elbow: elbow,
+    hand2: hand2,
+    elbow2: elbow2,
+    ankle: ankle,
+    knee: knee ?? this.knee,
+    foot: foot ?? this.foot,
+    lift: lift,
+  );
+
   static _Pose lerp(_Pose a, _Pose b, double t) {
     Offset l(Offset x, Offset y) => Offset.lerp(x, y, t)!;
     Offset? ln(Offset? x, Offset? y) =>
@@ -1427,6 +1528,24 @@ class _Spec {
   final Offset? cable;
 
   bool get isometric => category == _Category.isometric;
+
+  _Spec copyWith({
+    String? label,
+    _Pose? start,
+    _Pose? end,
+    List<_Prop>? props,
+  }) => _Spec(
+    category: category,
+    label: label ?? this.label,
+    start: start ?? this.start,
+    end: end ?? this.end,
+    keyJoint: keyJoint,
+    facing: facing,
+    floor: floor,
+    props: props ?? this.props,
+    load: load,
+    cable: cable,
+  );
 }
 
 const double _floorY = 0.915;
@@ -1492,6 +1611,307 @@ const _pushBottomPose = _Pose(
   knee: Offset(0, -1),
   foot: 100,
 );
+
+
+// ---------------------------------------------------------------------------
+// Varyasyon kinematiği (FormKinematics → yan görünüm pozları)
+// ---------------------------------------------------------------------------
+
+/// Zemin itişlerinde ayak bileği yüksekliği ve uzuv / gövde uzunlukları.
+const double _pushAnkleY = 0.86;
+const double _legLen = _L.thigh + _L.shin - 1e-4;
+const double _bodyLen = _L.torso + _legLen;
+
+/// Tepede omuz–bilek mesafesi (dirsek iç açısını belirler).
+const double _pushReachTop = 0.2996;
+
+double _rad(double deg) => deg * math.pi / 180;
+double _angleOf(Offset v) => math.atan2(v.dy, v.dx) * 180 / math.pi;
+
+/// Ekran koordinatında [deg] derece döndürme (negatif: saat yönünün tersi,
+/// sağa bakan figürde baş yukarı).
+Offset _rotVec(Offset v, double deg) {
+  final r = _rad(deg);
+  final c = math.cos(r);
+  final s = math.sin(r);
+  return Offset(v.dx * c - v.dy * s, v.dx * s + v.dy * c);
+}
+
+Offset _rotAbout(Offset p, Offset pivot, double deg) =>
+    pivot + _rotVec(p - pivot, deg);
+
+_Pose _rotatePose(_Pose p, Offset pivot, double deg) {
+  Offset r(Offset o) => _rotAbout(o, pivot, deg);
+  Offset? rn(Offset? o) => o == null ? null : r(o);
+  Offset? vn(Offset? o) => o == null ? null : _rotVec(o, deg);
+  return _Pose(
+    hip: r(p.hip),
+    torso: p.torso + deg,
+    head: p.head == null ? null : p.head! + deg,
+    hand: p.handRel ? _rotVec(p.hand, deg) : r(p.hand),
+    handRel: p.handRel,
+    elbow: _rotVec(p.elbow, deg),
+    hand2: p.hand2 == null
+        ? null
+        : (p.handRel ? _rotVec(p.hand2!, deg) : r(p.hand2!)),
+    elbow2: vn(p.elbow2),
+    ankle: r(p.ankle),
+    knee: _rotVec(p.knee, deg),
+    foot: p.foot + deg,
+    ankle2: rn(p.ankle2),
+    knee2: vn(p.knee2),
+    foot2: p.foot2 == null ? null : p.foot2! + deg,
+    lift: p.lift,
+  );
+}
+
+/// Eğimli varyasyon: zemin itişini [pitch] derece döndürür (+ baş yukarı:
+/// ayaklar zeminde, eller yükseltide; − ayaklar yukarı: eller zeminde,
+/// ayaklar yükseltide). Kol–gövde ilişkisi korunur; temas eden uçta sade bir
+/// platform çizilir.
+_Spec _pitchedSpec(_Spec base, double pitch, {String? label}) {
+  if (pitch == 0) return base.copyWith(label: label);
+  final headUp = pitch > 0;
+  final pivot = headUp ? base.start.ankle : base.start.hand;
+  // Sağa bakan figürde baş yukarı = ekranda saat yönünün tersi.
+  final deg = -pitch * base.facing;
+  final start = _rotatePose(base.start, pivot, deg);
+  final end = _rotatePose(base.end, pivot, deg);
+  final _Prop platform;
+  if (headUp) {
+    final h = start.hand;
+    platform = _Prop.box(
+      Offset(h.dx - 0.08, h.dy + 0.01),
+      Offset(h.dx + 0.14, _floorY),
+    );
+  } else {
+    final a = start.ankle;
+    final toeY = a.dy + math.sin(_rad(start.foot)) * _L.foot;
+    platform = _Prop.box(
+      Offset(a.dx - 0.14, math.max(a.dy + 0.03, toeY + 0.004)),
+      Offset(a.dx + 0.10, _floorY),
+    );
+  }
+  return base.copyWith(
+    label: label,
+    start: start,
+    end: end,
+    props: [...base.props, platform],
+  );
+}
+
+/// İki çemberin kesişimi; [from] → [to] doğrusunun üst tarafındaki çözüm.
+Offset _circleMeet(
+  Offset c0,
+  double r0,
+  Offset c1,
+  double r1, {
+  required Offset from,
+  required Offset to,
+}) {
+  final d = math.max(1e-9, (c1 - c0).distance);
+  final a = (r0 * r0 - r1 * r1 + d * d) / (2 * d);
+  final h = math.sqrt(math.max(0.0, r0 * r0 - a * a));
+  final u = (c1 - c0) / d;
+  final m = c0 + u * a;
+  final p = _perp(u) * h;
+  final s1 = m + p;
+  final s2 = m - p;
+  return _cross(to - from, s1 - from) < _cross(to - from, s2 - from)
+      ? s1
+      : s2;
+}
+
+/// Düz gövdeli (plank) itiş pozu: ayak bileği → omuz düz çizgi.
+_Pose _plankPose(
+  Offset ankle,
+  Offset shoulder,
+  Offset hand, {
+  required Offset elbow,
+  required double foot,
+}) {
+  final hip = ankle + _unit(shoulder - ankle) * _legLen;
+  return _Pose(
+    hip: hip,
+    torso: _angleOf(shoulder - hip),
+    hand: hand,
+    elbow: elbow,
+    ankle: ankle,
+    knee: const Offset(0, -1),
+    foot: foot,
+  );
+}
+
+/// Öne eğilmeli (lean) zemin itişi: Başlangıçta omuz el bileğinin [lean]
+/// önünde, kollar [reachTop] uzunluğunda; ayak bileği zeminde ve gövde düz.
+/// Bitişte omuz–bilek mesafesi [reachBottom] olur (ayak ve el sabit).
+_Spec _floorPushSpec({
+  required _Category category,
+  required String label,
+  required double lean,
+  double reachTop = _pushReachTop,
+  double reachBottom = 0.215,
+  Offset elbowTop = const Offset(-1, -0.2),
+  Offset elbowBottom = const Offset(-1, -0.2),
+  double foot = 70,
+  bool hold = false,
+}) {
+  const hand = Offset(0.78, 0.905);
+  final top = hand + Offset(lean, -math.sqrt(reachTop * reachTop - lean * lean));
+  final rise = (_pushAnkleY - top.dy) / _bodyLen;
+  final beta = math.asin(rise.clamp(-1.0, 1.0));
+  final ankle = top - Offset(math.cos(beta), -math.sin(beta)) * _bodyLen;
+  final start = _plankPose(ankle, top, hand, elbow: elbowTop, foot: foot);
+  if (hold) {
+    return _Spec(
+      category: category,
+      label: label,
+      keyJoint: _KeyJoint.elbow,
+      start: start,
+      end: start,
+    );
+  }
+  final bottom = _circleMeet(
+    hand,
+    reachBottom,
+    ankle,
+    _bodyLen,
+    from: ankle,
+    to: hand,
+  );
+  return _Spec(
+    category: category,
+    label: label,
+    keyJoint: _KeyJoint.elbow,
+    start: start,
+    end: _plankPose(ankle, bottom, hand, elbow: elbowBottom, foot: foot),
+  );
+}
+
+/// Ters-V (pike) itiş: Bitişte gövde ekseni yatayla [axis] derece; baş
+/// eller arasında. [elevated] ise ayaklar yükseltide ve eksen dikleşir.
+_Spec _pikeSpec(double axis, {required bool elevated}) {
+  const hand = Offset(0.83, 0.905);
+  // Dipte omuz (baş eller arasında, dirsek ~100°).
+  const shoulderEnd = Offset(0.6515, 0.7396);
+  const reachTop = 0.298;
+  const legs = _legLen * 0.995;
+  final torsoEnd = axis;
+  final torsoStart = axis - 9;
+  final hipEnd = shoulderEnd - _polar(torsoEnd, _L.torso);
+  final ankleY = elevated ? 0.68 : _pushAnkleY;
+  final dy = ankleY - hipEnd.dy;
+  final ankle = Offset(
+    hipEnd.dx - math.sqrt(math.max(0.0, legs * legs - dy * dy)),
+    ankleY,
+  );
+  // Tepede kollar düz: omuzu el çevresinde, kalça ayağa erişecek açıya yerleştir.
+  var best = hand + _polar(-110, reachTop);
+  var bestErr = double.infinity;
+  for (var a = -160.0; a <= -60.0; a += 0.5) {
+    final sh = hand + _polar(a, reachTop);
+    final hip = sh - _polar(torsoStart, _L.torso);
+    final err = ((hip - ankle).distance - legs).abs();
+    if (err < bestErr) {
+      bestErr = err;
+      best = sh;
+    }
+  }
+  final hipStart = best - _polar(torsoStart, _L.torso);
+  const foot = 100.0;
+  final props = <_Prop>[
+    if (elevated)
+      _Prop.box(
+        Offset(ankle.dx - 0.14, ankle.dy + math.sin(_rad(foot)) * _L.foot),
+        Offset(ankle.dx + 0.10, _floorY),
+      ),
+  ];
+  return _Spec(
+    category: _Category.verticalPush,
+    label: elevated ? 'Yükseltilmiş Pike' : 'Pike Şınav',
+    keyJoint: _KeyJoint.elbow,
+    props: props,
+    start: _Pose(
+      hip: hipStart,
+      torso: torsoStart,
+      hand: hand,
+      elbow: const Offset(-0.6, -1),
+      ankle: ankle,
+      knee: const Offset(1, 0),
+      foot: foot,
+    ),
+    end: _Pose(
+      hip: hipEnd,
+      torso: torsoEnd,
+      hand: hand,
+      elbow: const Offset(-0.6, -1),
+      ankle: ankle,
+      knee: const Offset(1, 0),
+      foot: foot,
+    ),
+  );
+}
+
+/// Bacakları kalçadan [flex] derece öne uzatır (L-sit / leg raise).
+_Pose _hipFlexed(_Pose p, double flex, double facing) {
+  final leg = p.torso + 180 - flex * facing;
+  return p.withLeg(
+    ankle: p.hip + _polar(leg, _legLen * 0.998),
+    knee: const Offset(0, -1),
+    foot: leg - 10 * facing,
+  );
+}
+
+/// Hareketin kalıp pozlarına adından çıkarılan varyasyon kinematiğini
+/// uygular (eğim, öne eğilme, ters-V ekseni, kalça açısı, hollow yayı).
+_Spec _resolveSpec(Exercise exercise) {
+  final v = _classify(exercise);
+  final k = FormKinematics.of(exercise);
+  final base = _specFor(v);
+  switch (v) {
+    case _Variant.pushUp:
+    case _Variant.inclinePushUp:
+    case _Variant.declinePushUp:
+    case _Variant.pseudoPlanchePushUp:
+      if (k.leanOffset <= 0 && k.bodyPitchDeg == 0) return base;
+      final flat = k.leanOffset > 0
+          ? _floorPushSpec(
+              category: base.category,
+              label: base.label,
+              lean: k.leanOffset,
+              reachTop: 0.294,
+            )
+          : _specFor(_Variant.pushUp);
+      return _pitchedSpec(flat, k.bodyPitchDeg, label: base.label);
+    case _Variant.pikePushUp:
+      final axis = k.bodyAxisDeg ?? FormKinematics.kPikeAxisDeg;
+      return _pikeSpec(axis, elevated: k.platform == FormPlatform.feet);
+    case _Variant.pullUp:
+      final flex = k.hipFlexionDeg;
+      if (flex == null) return base;
+      return base.copyWith(
+        label: 'L-Sit Barfiks',
+        start: _hipFlexed(base.start, flex, base.facing),
+        end: _hipFlexed(base.end, flex, base.facing),
+      );
+    case _Variant.hangingLegRaise:
+    case _Variant.lSit:
+      final flex = k.hipFlexionDeg;
+      if (flex == null) return base;
+      return base.copyWith(end: _hipFlexed(base.end, flex, base.facing));
+    case _Variant.hollowHold:
+      if (!k.hollowArc) return base;
+      return base.copyWith(
+        end: base.end.withLeg(
+          ankle:
+              base.end.hip +
+              _polar(-FormKinematics.hollowLegLiftDeg, _legLen * 0.998),
+        ),
+      );
+    default:
+      return base;
+  }
+}
 
 _Spec _specFor(_Variant v) {
   switch (v) {
@@ -1748,29 +2168,7 @@ _Spec _specFor(_Variant v) {
         end: _stand(hand: const Offset(0.90, 0.15)),
       );
     case _Variant.pikePushUp:
-      return const _Spec(
-        category: _Category.verticalPush,
-        label: 'Pike Şınav',
-        keyJoint: _KeyJoint.elbow,
-        start: _Pose(
-          hip: Offset(0.48, 0.42),
-          torso: 55,
-          hand: Offset(0.83, 0.905),
-          elbow: Offset(-0.6, -1),
-          ankle: Offset(0.30, 0.86),
-          knee: Offset(1, 0),
-          foot: 100,
-        ),
-        end: _Pose(
-          hip: Offset(0.52, 0.47),
-          torso: 64,
-          hand: Offset(0.83, 0.905),
-          elbow: Offset(-0.6, -1),
-          ankle: Offset(0.30, 0.86),
-          knee: Offset(1, 0),
-          foot: 100,
-        ),
-      );
+      return _pikeSpec(FormKinematics.kPikeAxisDeg, elevated: false);
     case _Variant.handstandPushUp:
       return const _Spec(
         category: _Category.verticalPush,
@@ -1806,29 +2204,12 @@ _Spec _specFor(_Variant v) {
         end: _pushBottomPose,
       );
     case _Variant.inclinePushUp:
-      return const _Spec(
-        category: _Category.horizontalPush,
+      // Standart şınav ayak bileği çevresinde +22° (baş yukarı) döner; eller
+      // yükseltiye çıkar.
+      return _pitchedSpec(
+        _specFor(_Variant.pushUp),
+        FormKinematics.kPitchDeg,
         label: 'Eğimli Şınav',
-        keyJoint: _KeyJoint.elbow,
-        props: [_Prop.box(Offset(0.82, 0.80), Offset(1.02, _floorY))],
-        start: _Pose(
-          hip: Offset(0.59, 0.635),
-          torso: -30,
-          hand: Offset(0.90, 0.79),
-          elbow: Offset(-1, -0.3),
-          ankle: Offset(0.20, 0.86),
-          knee: Offset(0, -1),
-          foot: 110,
-        ),
-        end: _Pose(
-          hip: Offset(0.623, 0.706),
-          torso: -20,
-          hand: Offset(0.90, 0.79),
-          elbow: Offset(-1, -0.4),
-          ankle: Offset(0.20, 0.86),
-          knee: Offset(0, -1),
-          foot: 110,
-        ),
       );
     case _Variant.kneePushUp:
       return const _Spec(
@@ -1855,29 +2236,12 @@ _Spec _specFor(_Variant v) {
         ),
       );
     case _Variant.declinePushUp:
-      return const _Spec(
-        category: _Category.horizontalPush,
+      // Standart şınav eller çevresinde −22° (ayaklar yukarı) döner; ayaklar
+      // yükseltiye çıkar.
+      return _pitchedSpec(
+        _specFor(_Variant.pushUp),
+        -FormKinematics.kPitchDeg,
         label: 'Decline Şınav',
-        keyJoint: _KeyJoint.elbow,
-        props: [_Prop.box(Offset(0.08, 0.72), Offset(0.32, _floorY))],
-        start: _Pose(
-          hip: Offset(0.667, 0.639),
-          torso: -6.5,
-          hand: Offset(0.95, 0.905),
-          elbow: Offset(-1, -0.3),
-          ankle: Offset(0.22, 0.69),
-          knee: Offset(0, -1),
-          foot: 100,
-        ),
-        end: _Pose(
-          hip: Offset(0.665, 0.756),
-          torso: 8.4,
-          hand: Offset(0.95, 0.905),
-          elbow: Offset(-1, -0.5),
-          ankle: Offset(0.22, 0.69),
-          knee: Offset(0, -1),
-          foot: 100,
-        ),
       );
     case _Variant.pseudoPlanchePushUp:
       return const _Spec(
@@ -1904,6 +2268,14 @@ _Spec _specFor(_Variant v) {
           knee: Offset(0, -1),
           foot: 70,
         ),
+      );
+    case _Variant.plancheLean:
+      return _floorPushSpec(
+        category: _Category.isometric,
+        label: 'Planche Lean',
+        lean: FormKinematics.kPlancheLean,
+        reachTop: _L.upperArm + _L.forearm - 0.004,
+        hold: true,
       );
     case _Variant.benchPress:
       return const _Spec(
@@ -3725,6 +4097,9 @@ class _Grip {
     this.cableLat = 0,
     this.fingers = _Fingers.forward,
     this.fly,
+    this.kneeOut = 0.12,
+    this.tucked = false,
+    this.asym = FormAsymmetry.none,
   }) : _hx1 = hx1;
 
   /// Başlangıçta el yarı aralığı.
@@ -3749,7 +4124,39 @@ class _Grip {
   /// sabit kalır. Doluysa ön görünümde kol bu yörüngeden çözülür.
   final _Fly? fly;
 
+  /// Ön görünümde dizin dışa açılma payı (Sumo'da artar).
+  final double kneeOut;
+
+  /// Dirsekler gövdeye bitişik (elmas / dar tutuş).
+  final bool tucked;
+
+  /// Tek taraflı varyasyon: destek uzvu düz uzanır.
+  final FormAsymmetry asym;
+
   double get hx1 => _hx1 ?? hx0;
+
+  _Grip copyWith({
+    double? hx0,
+    double? hx1,
+    double? flare,
+    double? stance,
+    _Fingers? fingers,
+    double? kneeOut,
+    bool? tucked,
+    FormAsymmetry? asym,
+  }) => _Grip(
+    hx0 ?? this.hx0,
+    hx1: hx1 ?? _hx1,
+    flare: flare ?? this.flare,
+    palm: palm,
+    stance: stance ?? this.stance,
+    cableLat: cableLat,
+    fingers: fingers ?? this.fingers,
+    fly: fly,
+    kneeOut: kneeOut ?? this.kneeOut,
+    tucked: tucked ?? this.tucked,
+    asym: asym ?? this.asym,
+  );
   double hx(double t) => hx0 + (hx1 - hx0) * t;
 
   String get widthLabel {
@@ -3775,11 +4182,25 @@ class _Grip {
       other.stance == stance &&
       other.cableLat == cableLat &&
       other.fingers == fingers &&
-      other.fly == fly;
+      other.fly == fly &&
+      other.kneeOut == kneeOut &&
+      other.tucked == tucked &&
+      other.asym == asym;
 
   @override
-  int get hashCode =>
-      Object.hash(hx0, hx1, flare, palm, stance, cableLat, fingers, fly);
+  int get hashCode => Object.hash(
+    hx0,
+    hx1,
+    flare,
+    palm,
+    stance,
+    cableLat,
+    fingers,
+    fly,
+    kneeOut,
+    tucked,
+    asym,
+  );
 }
 
 const double _shHalf = 0.105;
@@ -3788,17 +4209,15 @@ const double _cx = 0.5;
 
 /// Hareket bazlı tutuş (varyasyon farkları burada).
 const Map<String, _Grip> _idGrips = {
+  // Geniş / elmas / archer genişlikleri FormKinematics ölçeklerinden gelir
+  // (bkz. [_resolveGrip]).
   'standard_push_up': _Grip(0.115, flare: 0.07),
-  'wide_push_up': _Grip(0.17, flare: 0.12),
-  'diamond_push_up': _Grip(0.045, flare: 0.045, fingers: _Fingers.inward),
   'knee_push_up': _Grip(0.115, flare: 0.07),
   'incline_push_up': _Grip(0.12, flare: 0.07),
   'decline_push_up': _Grip(0.115, flare: 0.07),
   'pseudo_planche_push_up': _Grip(0.10, flare: 0.01, fingers: _Fingers.back),
   '90_degree_push_up': _Grip(0.10, flare: 0.01, fingers: _Fingers.back),
   'standard_pull_up': _Grip(0.16, flare: 0.10),
-  'wide_grip_pull_up': _Grip(0.23, flare: 0.13),
-  'archer_pull_up': _Grip(0.25, flare: 0.10),
   'one_arm_pull_up': _Grip(0.06, flare: 0.04, palm: _Palm.neutral),
   'pull_up_hold_top': _Grip(0.16, flare: 0.10),
   'chin_up': _Grip(0.10, flare: 0.015, palm: _Palm.under),
@@ -3814,9 +4233,35 @@ const Map<String, _Grip> _idGrips = {
   'incline_dumbbell_press': _Grip(0.15, flare: 0.08),
 };
 
-_Grip _gripFor(String id, _Variant v) {
-  final byId = _idGrips[id];
-  if (byId != null) return byId;
+_Grip _gripFor(String id, _Variant v) => _idGrips[id] ?? _variantGrip(v);
+
+/// Varyasyon kinematiğini ön görünüm tutuşuna uygular: el / ayak yarı
+/// aralığı standart kalıbın katsayısı (Geniş 1.6×, Elmas 0.4×), dirsek /
+/// diz açılması ve tek taraflı destek uzvu.
+_Grip _resolveGrip(Exercise exercise, _Variant v) {
+  final base = _gripFor(exercise.id, v);
+  if (base.fly != null) return base;
+  final k = FormKinematics.of(exercise);
+  if (k.isStandard) return base;
+  final std = _variantGrip(v);
+  final gs = k.gripWidthScale;
+  final narrowPush =
+      k.isNarrowGrip && _specFor(v).category == _Category.horizontalPush;
+  return base.copyWith(
+    hx0: gs != 1 ? std.hx0 * gs : null,
+    hx1: gs != 1 ? std.hx1 * gs : null,
+    flare: k.elbowFlareScale != 1 ? std.flare * k.elbowFlareScale : null,
+    stance: k.stanceWidthScale != 1 ? std.stance * k.stanceWidthScale : null,
+    kneeOut: 0.12 * k.kneeFlareScale,
+    tucked: k.elbowFlareScale < 1,
+    fingers: narrowPush && gs <= FormKinematics.kDiamondScale
+        ? _Fingers.inward
+        : null,
+    asym: k.asymmetry,
+  );
+}
+
+_Grip _variantGrip(_Variant v) {
   switch (v) {
     case _Variant.pushUp:
     case _Variant.inclinePushUp:
@@ -3826,6 +4271,8 @@ _Grip _gripFor(String id, _Variant v) {
     case _Variant.pseudoPlanchePushUp:
     case _Variant.tuckPlanche:
       return const _Grip(0.10, flare: 0.01);
+    case _Variant.plancheLean:
+      return const _Grip(0.10, flare: 0.01, fingers: _Fingers.back);
     case _Variant.pikePushUp:
       return const _Grip(0.12, flare: 0.06);
     case _Variant.handstandPushUp:
@@ -4333,6 +4780,7 @@ class _FrontRig {
     required this.sgn,
     required this.arms3,
     required this.legs3,
+    required this.shift,
   });
 
   /// Ön görünüm 3B çözülür (yanal x, dikey y, derinlik z = yan görünümün
@@ -4348,6 +4796,26 @@ class _FrontRig {
         category == _Category.horizontalPush || category == _Category.dips;
 
     final torsoDepth = (s.hip.dx + s.shoulder.dx) / 2;
+
+    // Tek taraflı kol (Archer / Typewriter): gövde çalışan (+) kola doğru
+    // kayar; destek kolu (−) aynı tutuş noktasına yana düz uzanır, çalışan
+    // kol bükülür.
+    var shift = 0.0;
+    if (grip.asym == FormAsymmetry.arm && grip.fly == null) {
+      final dy = s.arm.wrist.dy - s.shoulder.dy;
+      final dz = s.arm.wrist.dx - s.shoulder.dx;
+      const reach = _L.upperArm + _L.forearm - 0.003;
+      final lat2 = reach * reach - dy * dy - dz * dz;
+      if (lat2 > 0) {
+        // Çalışan kolun bilek–omuz mesafesi dirsek alt sınırının altına
+        // inmesin (el tutuş noktasında kalsın).
+        const near = 0.105;
+        final keep = math.sqrt(math.max(0.0, near * near - dy * dy - dz * dz));
+        final maxShift = math.max(0.0, hx - _shHalf - keep);
+        shift = (math.sqrt(lat2) - (hx - _shHalf)).clamp(0.0, maxShift);
+      }
+    }
+
     final arms = <_FrontArm>[];
     final arms3 = <(_V3, _V3, _V3)>[];
     for (final k in const [1, -1]) {
@@ -4359,7 +4827,7 @@ class _FrontRig {
               s.farArm.wrist - _depth,
             )
           : s.arm;
-      final sh3 = _V3(kd * _shHalf, s.shoulder.dy, s.shoulder.dx);
+      final sh3 = _V3(kd * _shHalf + shift, s.shoulder.dy, s.shoulder.dx);
       final fly = grip.fly;
       _V3 target;
       _V3 pole;
@@ -4411,9 +4879,21 @@ class _FrontRig {
               s.farLeg.toe - _depth,
             )
           : s.leg;
-      final hip3 = _V3(kd * _hipHalf, l.hip.dy, l.hip.dx);
-      final target = _V3(kd * grip.stance, l.ankle.dy, l.ankle.dx);
-      // Diz, yan görünümdeki anatomik bükülme yönünü korur (+ hafif dışa).
+      final hip3 = _V3(kd * _hipHalf + shift, l.hip.dy, l.hip.dx);
+      // Tek taraflı bacak (Single-Leg / Bulgarian): destek bacağı (−) dizi
+      // kilitli, yana açılmış düz uzanır; çalışan bacak bükülür.
+      final support = grip.asym == FormAsymmetry.leg && k < 0;
+      _V3 target;
+      if (support) {
+        final side = l.ankle - l.hip;
+        final along = _V3(0, side.dy, side.dx).unit;
+        const abd = 35 * math.pi / 180;
+        final dir = (along * math.cos(abd) + _V3(kd * math.sin(abd), 0, 0)).unit;
+        target = hip3 + dir * (_L.thigh + _L.shin);
+      } else {
+        target = _V3(kd * grip.stance + shift, l.ankle.dy, l.ankle.dx);
+      }
+      // Diz, yan görünümdeki anatomik bükülme yönünü korur (+ dışa açılma).
       final mid = Offset.lerp(l.hip, l.ankle, 0.5)!;
       final e = l.knee - mid;
       final (kn3, an3) = _limb3(
@@ -4421,7 +4901,7 @@ class _FrontRig {
         target,
         _L.thigh,
         _L.shin,
-        _V3(kd * 0.12, e.dy, e.dx),
+        _V3(kd * grip.kneeOut, e.dy, e.dx),
         minInner: _Joint.kneeMin,
       );
       legs3.add((hip3, kn3, an3));
@@ -4429,7 +4909,10 @@ class _FrontRig {
         hip: proj(hip3),
         kn: proj(kn3),
         an: proj(an3),
-        toe: Offset(_cx + an3.x + kd * 0.012, math.max(l.toe.dy, an3.y + 0.02)),
+        toe: Offset(
+          _cx + an3.x + kd * 0.012,
+          support ? an3.y + 0.02 : math.max(l.toe.dy, an3.y + 0.02),
+        ),
         thighDepth: (hip3.z + kn3.z) / 2 - 0.001,
         calfDepth: (kn3.z + an3.z) / 2 - 0.001,
       ));
@@ -4451,14 +4934,21 @@ class _FrontRig {
       legs: legs,
       top: top,
       bottom: bottom,
-      headC: Offset(_cx, s.headCenter.dy),
+      headC: Offset(_cx + shift, s.headCenter.dy),
       torsoDepth: torsoDepth,
       headDepth: s.headCenter.dx,
       sgn: sgn,
       arms3: arms3,
       legs3: legs3,
+      shift: shift,
     );
   }
+
+  /// Tek taraflı kolda gövdenin çalışan tarafa yanal kayması.
+  final double shift;
+
+  /// Gövde orta hattının x konumu.
+  double get cx => _cx + shift;
 
   /// 3B eklem noktaları (yanal, dikey, derinlik): kemik boyu denetimi için.
   final List<(_V3, _V3, _V3)> arms3;
@@ -4483,7 +4973,7 @@ class _FrontRig {
     final half = u < 0.6
         ? 0.118 + (0.078 - 0.118) * (u / 0.6)
         : 0.078 + (0.088 - 0.078) * ((u - 0.6) / 0.4);
-    return Offset(_cx + v * half, y);
+    return Offset(cx + v * half, y);
   }
 
   Iterable<Offset> get points sync* {
@@ -4733,10 +5223,10 @@ extension _FrontView on _FormPainter {
         // Trapez (boyun–omuz arası)
         part(
           _smoothClosed([
-            Offset(_cx - 0.03, top - sg * 0.04),
-            Offset(_cx + 0.03, top - sg * 0.04),
-            Offset(_cx + 0.10, top + sg * 0.008),
-            Offset(_cx - 0.10, top + sg * 0.008),
+            Offset(rig.cx - 0.03, top - sg * 0.04),
+            Offset(rig.cx + 0.03, top - sg * 0.04),
+            Offset(rig.cx + 0.10, top + sg * 0.008),
+            Offset(rig.cx - 0.10, top + sg * 0.008),
           ]),
           _Part.traps,
         );
@@ -4815,7 +5305,7 @@ extension _FrontView on _FormPainter {
       rig.headDepth,
       () {
         final hc = rig.headC;
-        final neckBase = Offset(_cx, rig.top);
+        final neckBase = Offset(rig.cx, rig.top);
         part(
           _limbPath(
             neckBase,
@@ -5065,6 +5555,7 @@ _HandMode _handModeFor(_Variant v) {
     case _Variant.kneePushUp:
     case _Variant.declinePushUp:
     case _Variant.pseudoPlanchePushUp:
+    case _Variant.plancheLean:
     case _Variant.pikePushUp:
     case _Variant.handstandPushUp:
     case _Variant.plank:
@@ -5643,6 +6134,12 @@ _V3 _armPole(_Variant v, _Category c, _Grip grip, double k, _Arm side) {
   // Push-up / bench / chest press: dirsekler gövdeye ~45° yan-aşağı açılır
   // (omuz hizasının üstüne çıkmaz); diamond'da gövdeye yakın.
   if (c == _Category.horizontalPush) {
+    // Elmas / dar tutuş: dirsekler kaburgaya bitişik, geriye doğru bükülür.
+    // Eller ne kadar dışarıdaysa dirsek o kadar aşağı yönelir (omuz
+    // hizasının üstüne çıkmaz).
+    if (grip.tucked) {
+      return _V3(k * 0.02, 0.26 + math.max(0.0, grip.hx0 - 0.046) * 10, -1);
+    }
     return _V3(k * (grip.flare * 6).clamp(0.2, 0.9), 0.65, 0);
   }
   switch (v) {
@@ -5686,8 +6183,8 @@ double _inner3(_V3 j, _V3 a, _V3 b) {
 /// denetler; ihlalleri açıklamalarıyla döner (boşsa sorun yok).
 List<String> _anatomyViolations(Exercise exercise) {
   final v = _classify(exercise);
-  final spec = _specFor(v);
-  final grip = _gripFor(exercise.id, v);
+  final spec = _resolveSpec(exercise);
+  final grip = _resolveGrip(exercise, v);
   final out = <String>[];
   const tol = 1e-6;
   void len(String what, double got, double want) {
@@ -5763,4 +6260,83 @@ List<String> _anatomyViolations(Exercise exercise) {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Varyasyon geometrisi (testler için)
+// ---------------------------------------------------------------------------
+
+({
+  FormKinematics kinematics,
+  double bodyAngleTop,
+  double bodyAngleBottom,
+  double torsoAxis,
+  double leanOffset,
+  FormPlatform platform,
+  double frontHandHalfWidth,
+  double frontElbowHalfWidth,
+  double frontStanceHalfWidth,
+  (double, double) frontElbowInner,
+  (double, double) frontKneeInner,
+  double hipFlexion,
+})
+_geometry(Exercise exercise) {
+  final v = _classify(exercise);
+  final spec = _resolveSpec(exercise);
+  final grip = _resolveGrip(exercise, v);
+  _Skeleton sk(double t) =>
+      _Skeleton.from(_Pose.lerp(spec.start, spec.end, t), spec.facing);
+  final top = sk(0);
+  final bottom = sk(1);
+
+  // Ayak bileği → omuz çizgisinin yatayla açısı (+ baş yukarı).
+  double bodyAngle(_Skeleton s) {
+    final d = s.shoulder - s.leg.ankle;
+    return math.atan2(-d.dy, d.dx * spec.facing) * 180 / math.pi;
+  }
+
+  final torso = bottom.shoulder - bottom.hip;
+  final axis = math.atan2(torso.dy.abs(), torso.dx.abs()) * 180 / math.pi;
+
+  var platform = FormPlatform.none;
+  for (final p in spec.props) {
+    if (p.kind != _PropKind.box) continue;
+    final dHand = (p.a.dx - top.arm.wrist.dx).abs();
+    final dFoot = (p.a.dx - top.leg.ankle.dx).abs();
+    platform = dHand < dFoot ? FormPlatform.hands : FormPlatform.feet;
+  }
+
+  final rigTop = _FrontRig.from(top, grip, 0, v);
+  final rigBottom = _FrontRig.from(bottom, grip, 1, v);
+  double inner(int i) {
+    final (sh, el, wr) = rigBottom.arms3[i];
+    return _inner3(el, sh, wr);
+  }
+
+  double knee(int i) {
+    final (hip, kn, an) = rigBottom.legs3[i];
+    return _inner3(kn, hip, an);
+  }
+
+  final legDir = bottom.leg.ankle - bottom.hip;
+  final hipFlex =
+      180 - _inner2(bottom.hip, bottom.shoulder, bottom.hip + legDir);
+
+  return (
+    kinematics: FormKinematics.of(exercise),
+    bodyAngleTop: bodyAngle(top),
+    bodyAngleBottom: bodyAngle(bottom),
+    torsoAxis: axis,
+    leanOffset: (top.shoulder.dx - top.arm.wrist.dx) * spec.facing,
+    platform: platform,
+    frontHandHalfWidth:
+        (rigTop.arms3[0].$3.x - rigTop.arms3[1].$3.x).abs() / 2,
+    frontElbowHalfWidth:
+        (rigBottom.arms3[0].$2.x - rigBottom.arms3[1].$2.x).abs() / 2,
+    frontStanceHalfWidth:
+        (rigTop.legs3[0].$3.x - rigTop.legs3[1].$3.x).abs() / 2,
+    frontElbowInner: (inner(0), inner(1)),
+    frontKneeInner: (knee(0), knee(1)),
+    hipFlexion: hipFlex,
+  );
 }
