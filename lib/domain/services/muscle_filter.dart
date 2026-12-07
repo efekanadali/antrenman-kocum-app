@@ -43,6 +43,108 @@ List<MuscleRegion> targetRegions(Map<MuscleCompartment, double> weights) {
   return regions;
 }
 
+/// Bölge filtresinde (Hareketler ekranı) bir hareketin o bölgeye "odaklı"
+/// sayılması için gereken en düşük aktivasyon payı.
+const double kRegionFocusMinShare = 0.20;
+
+/// Bölge, hareketin en yüksek aktivasyonlu ilk [kRegionFocusTopRank] grubu
+/// arasındaysa yine de listelenir; ancak payı bu değerin altındaysa ihmal
+/// edilebilir stabilizatör kabul edilip elenir.
+const double kRegionFocusTopRankMinShare = 0.15;
+
+/// "En yüksek ilk N kas grubu" kuralındaki N.
+const int kRegionFocusTopRank = 2;
+
+/// Kayan nokta toplamlarında (0.12 + 0.08 = 0.19999…) eşiği kaçırmamak için.
+const double _kShareEpsilon = 1e-9;
+
+/// Bölgenin hareketteki toplam aktivasyon payı (0–1; ağırlık toplamına
+/// normalize edilir, katalogda toplam zaten 1.00'dır).
+double regionShare(
+  Map<MuscleCompartment, double> weights,
+  MuscleRegion region,
+) {
+  var total = 0.0;
+  for (final w in weights.values) {
+    total += w;
+  }
+  if (total <= 0) return 0;
+  return regionWeight(weights, region) / total;
+}
+
+/// Hareket seçili bölgeye odaklı mı? (Hareketler ekranı bölge filtresi)
+///
+/// * Bölge payı ≥ [kRegionFocusMinShare] ise `true`, VEYA
+/// * Bölge, aktivasyon sırasına göre ilk [kRegionFocusTopRank] grup içindeyse
+///   `true` — ancak payı < [kRegionFocusTopRankMinShare] ise hariç.
+///
+/// Böylece şınav / barfiks gibi karnı yalnızca dengeleyici olarak kullanan
+/// hareketler "Karın" filtresinde listelenmez.
+bool isRegionFocus(
+  Map<MuscleCompartment, double> weights,
+  MuscleRegion region,
+) {
+  final share = regionShare(weights, region);
+  if (share + _kShareEpsilon >= kRegionFocusMinShare) return true;
+  if (share + _kShareEpsilon < kRegionFocusTopRankMinShare) return false;
+  // Eşit paylar aynı sırayı paylaşır (yarışma sıralaması).
+  final higher = MuscleRegion.values
+      .where(
+        (r) => r != region && regionShare(weights, r) > share + _kShareEpsilon,
+      )
+      .length;
+  return higher < kRegionFocusTopRank;
+}
+
+/// Seçili bölgelerin hareketteki toplam aktivasyon payı (sıralama anahtarı).
+double selectedRegionsShare(
+  Map<MuscleCompartment, double> weights,
+  Set<MuscleRegion> regions,
+) {
+  var sum = 0.0;
+  for (final r in regions) {
+    sum += regionShare(weights, r);
+  }
+  return sum;
+}
+
+/// Hareketler ekranı bölge filtresi: bölgeler [isRegionFocus] ile, alt
+/// kompartımanlar [targetsCompartment] ile eşlenir; seçilen HER bölge /
+/// kompartıman sağlanmalıdır.
+bool matchesRegionFocusFilter(
+  Map<MuscleCompartment, double> weights, {
+  Set<MuscleRegion> regions = const {},
+  Set<MuscleCompartment> compartments = const {},
+}) {
+  for (final r in regions) {
+    if (!isRegionFocus(weights, r)) return false;
+  }
+  for (final c in compartments) {
+    if (!targetsCompartment(weights, c)) return false;
+  }
+  return true;
+}
+
+/// Hareketleri seçili bölgelerin aktivasyon payına göre azalan sıralar.
+/// Bölge seçili değilse liste olduğu gibi döner; eşit paylarda mevcut
+/// (varsayılan) sıra korunur.
+List<T> sortByRegionShare<T>(
+  List<T> items,
+  Set<MuscleRegion> regions,
+  Map<MuscleCompartment, double> Function(T item) weightsOf,
+) {
+  if (regions.isEmpty) return List<T>.of(items);
+  final indexed = [
+    for (var i = 0; i < items.length; i++)
+      (i, items[i], selectedRegionsShare(weightsOf(items[i]), regions)),
+  ];
+  indexed.sort((a, b) {
+    final byShare = b.$3.compareTo(a.$3);
+    return byShare != 0 ? byShare : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
+}
+
 /// Seçili bölge ve kompartımanlara göre eşleme.
 ///
 /// * Seçim yoksa her egzersiz eşleşir.

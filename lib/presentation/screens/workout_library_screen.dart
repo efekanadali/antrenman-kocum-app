@@ -99,21 +99,28 @@ class _WorkoutLibraryScreenState extends ConsumerState<WorkoutLibraryScreen> {
             final calisthenicsCount = exercises
                 .where((e) => e.type == ExerciseType.calisthenics)
                 .length;
-            final filteredWorkouts = byType
-                .where(
-                  (exercise) =>
-                      matchesMuscleFilter(
-                        exercise.compartmentWeights,
-                        regions: _selectedRegions,
-                        compartments: _selectedCompartments,
-                      ) &&
-                      matchesCoreZones(
-                        exercise.id,
-                        exercise.compartmentWeights,
-                        _selectedZones,
-                      ),
-                )
-                .toList();
+            // Bölge seçiliyken düşük stabilizatör payları elenir ve liste
+            // seçili bölgenin aktivasyon payına göre azalan sıralanır;
+            // "Tümü"nde varsayılan katalog sırası korunur.
+            final filteredWorkouts = sortByRegionShare<Exercise>(
+              byType
+                  .where(
+                    (exercise) =>
+                        matchesRegionFocusFilter(
+                          exercise.compartmentWeights,
+                          regions: _selectedRegions,
+                          compartments: _selectedCompartments,
+                        ) &&
+                        matchesCoreZones(
+                          exercise.id,
+                          exercise.compartmentWeights,
+                          _selectedZones,
+                        ),
+                  )
+                  .toList(),
+              _selectedRegions,
+              (exercise) => exercise.compartmentWeights,
+            );
 
             return CustomScrollView(
               slivers: [
