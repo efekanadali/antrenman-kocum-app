@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
@@ -23,6 +22,8 @@ import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
+import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 
 class UserProfileScreen extends StatelessWidget {
   const UserProfileScreen({super.key, this.showBottomNav = true});
@@ -61,10 +62,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static const String _genderKey = 'profile_gender';
   static const String _birthDateKey = 'profile_birth_date';
   static const String _personalRecordsKey = 'profile_personal_records_v1';
+  // Kayıtlı (eski) rekorları okurken kullanılan geniş sınırlar: yeni giriş
+  // sınırları daralsa da kullanıcının mevcut verisi silinmez. Yeni girişler
+  // [PhysiologicalLimits] ile doğrulanır.
   static const int _minRecordValue = 1;
-  static const int _maxRecordValue = 300;
+  static const int _maxStoredRecordValue = 600;
   static const double _minExtraWeightKg = 0.5;
-  static const double _maxExtraWeightKg = 200.0;
+  static const double _maxStoredExtraWeightKg = 200.0;
 
   static const List<String> _recordExerciseOptions = [
     'Pull-up',
@@ -282,10 +286,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: false,
                       ),
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
+                      inputFormatters: integerInputFormatters(),
                       style: Theme.of(
                         context,
                       ).textTheme.bodyMedium?.copyWith(color: _textHigh),
@@ -322,12 +323,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        inputFormatters: [
-                          LengthLimitingTextInputFormatter(5),
-                          FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d{0,3}([\.,]\d{0,1})?$'),
-                          ),
-                        ],
+                        inputFormatters: decimalInputFormatters(),
                         style: Theme.of(
                           context,
                         ).textTheme.bodyMedium?.copyWith(color: _textHigh),
@@ -382,13 +378,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 return;
                               }
 
-                              if (reps < _minRecordValue ||
-                                  reps > _maxRecordValue) {
-                                setDialogState(() {
-                                  errorText = selectedIsTimed
-                                      ? 'Rekor süresi $_minRecordValue-$_maxRecordValue saniye aralığında olmalı.'
-                                      : 'Rekor tekrarı $_minRecordValue-$_maxRecordValue aralığında olmalı.';
-                                });
+                              final recordError =
+                                  PhysiologicalLimits.repsOrSeconds(
+                                    isTimed: selectedIsTimed,
+                                  ).validate(reps.toDouble());
+                              if (recordError != null) {
+                                setDialogState(() => errorText = recordError);
                                 return;
                               }
 
@@ -400,13 +395,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 return;
                               }
 
-                              if (hasExtraWeight &&
-                                  (extraWeight! < _minExtraWeightKg ||
-                                      extraWeight > _maxExtraWeightKg)) {
-                                setDialogState(() {
-                                  errorText =
-                                      'Ekstra ağırlık $_minExtraWeightKg-$_maxExtraWeightKg kg aralığında olmalı.';
-                                });
+                              final extraError = hasExtraWeight
+                                  ? PhysiologicalLimits.recordExtraWeightKg
+                                        .validate(extraWeight)
+                                  : null;
+                              if (extraError != null) {
+                                setDialogState(() => errorText = extraError);
                                 return;
                               }
 
@@ -523,7 +517,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
 
     if (record.recordValue < _minRecordValue ||
-        record.recordValue > _maxRecordValue) {
+        record.recordValue > _maxStoredRecordValue) {
       return false;
     }
 
@@ -536,7 +530,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return false;
     }
 
-    return weight >= _minExtraWeightKg && weight <= _maxExtraWeightKg;
+    return weight >= _minExtraWeightKg && weight <= _maxStoredExtraWeightKg;
   }
 
   Future<void> _editIntMetric({

@@ -13,7 +13,9 @@ import 'package:calisthenics_app/domain/models/exercise.dart';
 import 'package:calisthenics_app/data/repositories/fake_exercise_repository.dart';
 import 'package:calisthenics_app/domain/services/program_editor.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 /// Program listesinden [programId]'li programı bulur.
@@ -541,7 +543,12 @@ class _ExerciseTargetDialogState extends State<_ExerciseTargetDialog> {
   );
 
   int get _minValue => widget.item.isTimed ? 5 : 1;
-  int get _maxValue => widget.item.isTimed ? 600 : 100;
+  int get _maxValue => PhysiologicalLimits.repsOrSeconds(
+    isTimed: widget.item.isTimed,
+  ).max.toInt();
+
+  String? get _loadError =>
+      _askLoad ? validateOptionalTargetLoad(_load.text) : null;
   int get _step => widget.item.isTimed ? 5 : 1;
 
   @override
@@ -551,6 +558,7 @@ class _ExerciseTargetDialogState extends State<_ExerciseTargetDialog> {
   }
 
   void _save() {
+    if (_loadError != null) return;
     final load = _askLoad ? parseLoadKgInput(_load.text) : null;
     Navigator.of(context).pop(
       widget.item.copyWith(
@@ -595,9 +603,13 @@ class _ExerciseTargetDialogState extends State<_ExerciseTargetDialog> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
+              inputFormatters: decimalInputFormatters(),
+              onChanged: (_) => setState(() {}),
               style: AppText.metricS,
               decoration: InputDecoration(
                 labelText: 'Hedef yük',
+                errorText: _loadError,
+                errorMaxLines: 2,
                 suffixText: 'kg',
                 suffixStyle: AppText.unit,
               ),
@@ -612,7 +624,7 @@ class _ExerciseTargetDialogState extends State<_ExerciseTargetDialog> {
         ),
         FilledButton(
           key: const ValueKey('target-save'),
-          onPressed: _save,
+          onPressed: _loadError != null ? null : _save,
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.accent,
             foregroundColor: AppColors.onAccent,

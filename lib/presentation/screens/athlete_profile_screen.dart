@@ -9,6 +9,7 @@ import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart
 import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/providers/body_measurements_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
@@ -320,8 +321,8 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
                         title: 'Boy',
                         unit: 'cm',
                         current: _heightCm,
-                        min: 100,
-                        max: 250,
+                        min: PhysiologicalLimits.heightCm.min,
+                        max: PhysiologicalLimits.heightCm.max,
                         prefsKey: _heightKey,
                         firestoreKey: 'heightCm',
                         apply: (v) => _heightCm = v,
@@ -335,8 +336,8 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
                         title: 'Kilo',
                         unit: 'kg',
                         current: _weightKg,
-                        min: 25,
-                        max: 300,
+                        min: PhysiologicalLimits.bodyWeightKg.min,
+                        max: PhysiologicalLimits.bodyWeightKg.max,
                         prefsKey: _weightKey,
                         firestoreKey: 'weightKg',
                         apply: (v) => _weightKg = v,
@@ -350,8 +351,8 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
                         title: 'Hedef kilo',
                         unit: 'kg',
                         current: _goalWeightKg,
-                        min: 25,
-                        max: 300,
+                        min: PhysiologicalLimits.bodyWeightKg.min,
+                        max: PhysiologicalLimits.bodyWeightKg.max,
                         prefsKey: _goalWeightKey,
                         firestoreKey: 'goalWeightKg',
                         apply: (v) => _goalWeightKg = v,

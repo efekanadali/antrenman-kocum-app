@@ -10,7 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:calisthenics_app/domain/models/mli_models.dart' as mli;
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 /// Set giriş penceresinin yük modeli (hareketin `bodyWeightRatio` değerinden).
@@ -165,9 +167,6 @@ String _formatKg(double kg) {
   return kg.toStringAsFixed(1);
 }
 
-double? _parseKg(String text) =>
-    double.tryParse(text.trim().replaceAll(',', '.'));
-
 /// RIR / ağırlık giriş penceresi.
 class SetEffortSheet extends StatefulWidget {
   const SetEffortSheet({
@@ -220,7 +219,6 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
         text: (widget.initialBodyWeightKg ?? widget.profileBodyWeightKg)
             .toStringAsFixed(1),
       );
-  bool _showZeroLoadError = false;
 
   SetLoadMode get _mode => setLoadModeFor(widget.exercise.bodyWeightRatio);
 
@@ -233,45 +231,88 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
     super.dispose();
   }
 
+  PhysiologicalRange get _valueRange =>
+      PhysiologicalLimits.repsOrSeconds(isTimed: widget.isTimed);
+
+  PhysiologicalRange get _loadRange => _mode == SetLoadMode.external
+      ? PhysiologicalLimits.externalLoadKg
+      : PhysiologicalLimits.hybridLoadKg;
+
   int? get _value {
     if (!widget.valueEditable) return widget.targetValue;
     final parsed = int.tryParse(_valueController.text.trim());
-    return (parsed != null && parsed > 0) ? parsed : null;
+    if (parsed == null || !_valueRange.contains(parsed.toDouble())) {
+      return null;
+    }
+    return parsed;
+  }
+
+  /// Tamamlanan tekrar / süre alanının hata metni.
+  String? get _valueError {
+    if (!widget.valueEditable) return null;
+    final parsed = int.tryParse(_valueController.text.trim());
+    return _valueRange.validate(parsed?.toDouble());
   }
 
   double? get _bodyWeight {
     if (_mode != SetLoadMode.bodyweight) return widget.profileBodyWeightKg;
-    final parsed = _parseKg(_bodyWeightController.text);
-    return (parsed != null && parsed > 0) ? parsed : null;
+    final parsed = parseDecimalInput(_bodyWeightController.text);
+    return _bodyWeightError == null ? parsed : null;
   }
 
-  /// Dış ağırlıklı modlarda kaldırılan yük; boş alan 0 sayılır.
+  String? get _bodyWeightError {
+    if (_mode != SetLoadMode.bodyweight) return null;
+    return PhysiologicalLimits.bodyWeightKg.validate(
+      parseDecimalInput(_bodyWeightController.text),
+    );
+  }
+
+  /// Dış ağırlıklı modlarda kaldırılan yük. Hibritte boş alan 0 sayılır;
+  /// saf dış ağırlıkta boş alan henüz girilmemiş demektir (`null`).
   double? get _load {
     if (_mode == SetLoadMode.bodyweight) return null;
     final text = _loadController.text.trim();
-    if (text.isEmpty) return 0.0;
-    return _parseKg(text);
+    if (text.isEmpty) return _mode == SetLoadMode.hybrid ? 0.0 : null;
+    return _loadError == null ? parseDecimalInput(text) : null;
+  }
+
+  /// Ağırlık alanının hata metni; boş alan hata göstermez (Kaydet yine de
+  /// saf dış ağırlıkta pasiftir).
+  String? get _loadError {
+    if (_mode == SetLoadMode.bodyweight) return null;
+    final text = _loadController.text.trim();
+    if (text.isEmpty) return null;
+    return _loadRange.validate(parseDecimalInput(text));
   }
 
   double? get _extra {
     if (_mode != SetLoadMode.bodyweight) return 0.0;
     final text = _extraController.text.trim();
     if (text.isEmpty) return 0.0;
-    return _parseKg(text);
+    return _extraError == null ? parseDecimalInput(text) : null;
   }
 
-  /// Girişler geçerliyse sonucu üretir (sıfır yük kontrolü hariç).
-  SetEffortResult? _buildResult() {
+  String? get _extraError {
+    if (_mode != SetLoadMode.bodyweight) return null;
+    final text = _extraController.text.trim();
+    if (text.isEmpty) return null;
+    return PhysiologicalLimits.extraWeightKg.validate(parseDecimalInput(text));
+  }
+
+  /// Tüm girişler fizyolojik aralıktaysa sonucu üretir; değilse `null`
+  /// (Kaydet pasif kalır).
+  ///
+  /// [emptyLoadAsZero] yalnızca MLI önizlemesi içindir: saf dış ağırlıkta boş
+  /// alan 0 kg sayılır ve önizleme 0 MLI uyarısını gösterir.
+  SetEffortResult? _buildResult({bool emptyLoadAsZero = false}) {
     final value = _value;
     final bodyWeight = _bodyWeight;
-    final load = _load;
+    final load =
+        _load ??
+        (emptyLoadAsZero && _loadController.text.trim().isEmpty ? 0.0 : null);
     final extra = _extra;
-    if (value == null || bodyWeight == null || extra == null || extra < 0) {
-      return null;
-    }
-    if (_mode != SetLoadMode.bodyweight && (load == null || load < 0)) {
-      return null;
-    }
+    if (value == null || bodyWeight == null || extra == null) return null;
+    if (_mode != SetLoadMode.bodyweight && load == null) return null;
     return SetEffortResult(
       actualValue: value,
       rir: _rir,
@@ -292,22 +333,14 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
   void _save() {
     FocusManager.instance.primaryFocus?.unfocus();
     final result = _buildResult();
-    if (result == null) return;
-    if (_mode == SetLoadMode.external && (result.loadKg ?? 0) <= 0) {
+    if (result == null) {
       HapticFeedback.heavyImpact();
-      setState(() => _showZeroLoadError = true);
       return;
     }
     Navigator.pop(context, result);
   }
 
-  void _onChanged(String _) {
-    setState(() {
-      if (_showZeroLoadError && (_load ?? 0) > 0) {
-        _showZeroLoadError = false;
-      }
-    });
-  }
+  void _onChanged(String _) => setState(() {});
 
   InputDecoration _decoration(
     String label, {
@@ -336,6 +369,9 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
       controller: controller,
       onChanged: _onChanged,
       keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      inputFormatters: decimal
+          ? decimalInputFormatters()
+          : integerInputFormatters(),
       style: AppText.metricS,
       decoration: decoration,
     );
@@ -357,10 +393,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                   ? 'Toplam kaldırılan ağırlık (kg): çift dambıl / kabloda '
                         'iki tarafın toplamı'
                   : null,
-              error: _showZeroLoadError
-                  ? '0 kg ile bu hareketin set yükü (MLI) 0 hesaplanır. '
-                        'Kaldırdığın ağırlığı gir.'
-                  : null,
+              error: _loadError,
             ),
           ),
           const SizedBox(height: AppSpace.sm),
@@ -381,6 +414,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                   ? 'Toplam kaldırılan ağırlık (kg): çift dambıl / kabloda '
                         'iki tarafın toplamı'
                   : null,
+              error: _loadError,
             ),
           ),
           const SizedBox(height: AppSpace.sm),
@@ -395,7 +429,10 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
           _numberField(
             key: const ValueKey('set_effort_body_weight_field'),
             controller: _bodyWeightController,
-            decoration: _decoration('Vücut ağırlığı (kg)'),
+            decoration: _decoration(
+              'Vücut ağırlığı (kg)',
+              error: _bodyWeightError,
+            ),
           ),
           const SizedBox(height: AppSpace.md),
           _numberField(
@@ -405,6 +442,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
               'Ekstra ağırlık (kg)',
               hint: '0',
               helper: 'Ağırlık yeleği / kemeri',
+              error: _extraError,
             ),
           ),
         ];
@@ -415,7 +453,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
   Widget build(BuildContext context) {
     final isTimed = widget.isTimed;
     final result = _buildResult();
-    final mliValue = _previewMli(result);
+    final mliValue = _previewMli(_buildResult(emptyLoadAsZero: true));
     final isZeroLoad = mliValue != null && mliValue <= 0;
 
     return Padding(
@@ -485,6 +523,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                   isTimed
                       ? 'Tamamlanan süre (saniye)'
                       : 'Tamamlanan tekrar sayısı',
+                  error: _valueError,
                 ),
               ),
               const SizedBox(height: AppSpace.md),
@@ -508,7 +547,11 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: PrimaryButton(label: 'Kaydet', onPressed: _save),
+                  child: PrimaryButton(
+                    key: const ValueKey('set_effort_save'),
+                    label: 'Kaydet',
+                    onPressed: result == null ? null : _save,
+                  ),
                 ),
               ],
             ),

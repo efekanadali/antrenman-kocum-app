@@ -13,6 +13,8 @@ import 'package:calisthenics_app/domain/services/exercise_mli_resolver.dart';
 import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/widgets/program_preview_badge.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
+import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class CustomPlanScreen extends ConsumerStatefulWidget {
@@ -238,8 +240,14 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
         return Dialog(
           child: StatefulBuilder(
             builder: (context, setDialogState) {
-              int minTarget() => isTimed ? 10 : 3;
-              int maxTarget() => isTimed ? 300 : 100;
+              final targetRange = PhysiologicalLimits.repsOrSeconds(
+                isTimed: isTimed,
+              );
+              int minTarget() => targetRange.min.toInt();
+              int maxTarget() => targetRange.max.toInt();
+              final loadError = askLoad
+                  ? validateOptionalTargetLoad(loadController.text)
+                  : null;
               if (sets < 1) sets = 1;
               if (sets > 6) sets = 6;
               if (targetValue < minTarget()) targetValue = minTarget();
@@ -291,9 +299,13 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: decimalInputFormatters(),
+                        onChanged: (_) => setDialogState(() {}),
                         style: AppText.metricS,
                         decoration: InputDecoration(
                           labelText: 'Hedef yük',
+                          errorText: loadError,
+                          errorMaxLines: 2,
                           suffixText: 'kg',
                           suffixStyle: AppText.unit,
                         ),
@@ -311,16 +323,18 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
                         ),
                         const Spacer(),
                         FilledButton(
-                          onPressed: () => Navigator.of(context).pop(
-                            _SetRepConfig(
-                              sets,
-                              targetValue,
-                              isTimed,
-                              loadKg: askLoad
-                                  ? parseLoadKgInput(loadController.text)
-                                  : null,
-                            ),
-                          ),
+                          onPressed: loadError != null
+                              ? null
+                              : () => Navigator.of(context).pop(
+                                  _SetRepConfig(
+                                    sets,
+                                    targetValue,
+                                    isTimed,
+                                    loadKg: askLoad
+                                        ? parseLoadKgInput(loadController.text)
+                                        : null,
+                                  ),
+                                ),
                           style: FilledButton.styleFrom(
                             backgroundColor: AppColors.volcanic,
                             foregroundColor: AppColors.onAccent,
@@ -1109,6 +1123,7 @@ class _StepperFieldState extends State<_StepperField> {
             child: TextField(
               controller: _controller,
               keyboardType: TextInputType.number,
+              inputFormatters: integerInputFormatters(),
               textAlign: TextAlign.center,
               style: AppText.metricM,
               decoration: const InputDecoration(

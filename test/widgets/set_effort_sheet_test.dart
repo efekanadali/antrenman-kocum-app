@@ -58,6 +58,18 @@ Future<void> _openSheet(
 String _mliText(mli.Exercise exercise, mli.WorkoutSet set) =>
     calculateSetMli(exercise: exercise, set: set).toStringAsFixed(1);
 
+const String _externalLoadError =
+    'Lütfen 0.5 – 500 kg arasında geçerli bir ağırlık girin';
+
+bool _saveEnabled(WidgetTester tester) => tester
+    .widget<ElevatedButton>(
+      find.descendant(
+        of: find.byKey(const ValueKey('set_effort_save')),
+        matching: find.byType(ElevatedButton),
+      ),
+    )
+    .enabled;
+
 String _mliShown(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('set_effort_mli_value')))
     .data!;
@@ -92,10 +104,17 @@ void main() {
     expect(field.decoration!.hintText, 'örn. 40');
     expect(_mliShown(tester), '0.0');
 
-    // 0 kg ile kaydetmeye çalışınca uyarı verilir, pencere kapanmaz.
+    // Ağırlık girilmeden Kaydet pasif; 0 kg girilince aralık hatası çıkar.
+    expect(_saveEnabled(tester), isFalse);
+    await tester.enterText(
+      find.byKey(const ValueKey('set_effort_load_field')),
+      '0',
+    );
+    await tester.pump();
+    expect(find.text(_externalLoadError), findsOneWidget);
+    expect(_saveEnabled(tester), isFalse);
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('MLI) 0 hesaplanır'), findsOneWidget);
     expect(_closed, isFalse);
 
     // Ağırlık girilince MLI canlı güncellenir ve uyarı kalkar.
@@ -109,7 +128,8 @@ void main() {
       const mli.WorkoutSet(reps: 10, rir: 2, bodyWeightKg: 70, loadKg: 40),
     );
     expect(_mliShown(tester), expected);
-    expect(find.textContaining('MLI) 0 hesaplanır'), findsNothing);
+    expect(find.text(_externalLoadError), findsNothing);
+    expect(_saveEnabled(tester), isTrue);
 
     // RIR değişimi de önizlemeye yansır.
     await tester.tap(find.byKey(const ValueKey('set_effort_rir_0')));
@@ -233,5 +253,183 @@ void main() {
 
     // Periyodik zamanlayıcıları kapatmak için ekranı kaldır.
     await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Fizyolojik sınırlar', () {
+    testWidgets('Saf dış ağırlık: 1000000 kg yazılamaz, 500 kg üstü hata '
+        've pasif Kaydet', (tester) async {
+      await _openSheet(tester, 'lat_pulldown');
+      final field = find.byKey(const ValueKey('set_effort_load_field'));
+
+      await tester.enterText(field, '1000000');
+      await tester.pump();
+      // Klavye sınırı: en fazla 6 karakter.
+      final text = tester.widget<TextField>(field).controller!.text;
+      expect(text.length, lessThanOrEqualTo(6));
+      expect(find.text(_externalLoadError), findsOneWidget);
+      expect(_saveEnabled(tester), isFalse);
+      expect(_mliShown(tester), '—');
+
+      await tester.tap(find.text('Kaydet'));
+      await tester.pumpAndSettle();
+      expect(_closed, isFalse);
+
+      await tester.enterText(field, '500.5');
+      await tester.pump();
+      expect(find.text(_externalLoadError), findsOneWidget);
+      expect(_saveEnabled(tester), isFalse);
+
+      await tester.enterText(field, '500');
+      await tester.pump();
+      expect(find.text(_externalLoadError), findsNothing);
+      expect(_saveEnabled(tester), isTrue);
+
+      await tester.enterText(field, '0,5');
+      await tester.pump();
+      expect(_saveEnabled(tester), isTrue);
+    });
+
+    testWidgets('Giriş formatlayıcı: ikinci ondalık ayırıcı reddedilir', (
+      tester,
+    ) async {
+      await _openSheet(tester, 'lat_pulldown');
+      final field = find.byKey(const ValueKey('set_effort_load_field'));
+      await tester.enterText(field, '12.5');
+      await tester.pump();
+      await tester.enterText(field, '12.5.3');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '12.5');
+      await tester.enterText(field, '12,5,');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).controller!.text, '12.5');
+    });
+
+    testWidgets('Hibrit: 0 kg geçerli, 500 kg üstü hata', (tester) async {
+      await _openSheet(tester, 'back_squat');
+      final field = find.byKey(const ValueKey('set_effort_load_field'));
+      expect(_saveEnabled(tester), isTrue);
+
+      await tester.enterText(field, '0');
+      await tester.pump();
+      expect(find.text(_externalLoadError), findsNothing);
+      expect(_saveEnabled(tester), isTrue);
+
+      await tester.enterText(field, '1000000');
+      await tester.pump();
+      expect(
+        find.text('Lütfen 0 – 500 kg arasında geçerli bir ağırlık girin'),
+        findsOneWidget,
+      );
+      expect(_saveEnabled(tester), isFalse);
+    });
+
+    testWidgets('Kalistenik: ekstra 150 kg, vücut ağırlığı 30–250 kg', (
+      tester,
+    ) async {
+      await _openSheet(tester, 'standard_pull_up');
+      final extra = find.byKey(const ValueKey('set_effort_extra_weight_field'));
+      final bw = find.byKey(const ValueKey('set_effort_body_weight_field'));
+
+      await tester.enterText(extra, '1000000');
+      await tester.pump();
+      expect(
+        find.text(
+          'Lütfen 0 – 150 kg arasında geçerli bir ekstra ağırlık girin',
+        ),
+        findsOneWidget,
+      );
+      expect(_saveEnabled(tester), isFalse);
+
+      await tester.enterText(extra, '150');
+      await tester.pump();
+      expect(_saveEnabled(tester), isTrue);
+
+      await tester.enterText(bw, '25');
+      await tester.pump();
+      expect(
+        find.text(
+          'Lütfen 30 – 250 kg arasında geçerli bir vücut ağırlığı girin',
+        ),
+        findsOneWidget,
+      );
+      expect(_saveEnabled(tester), isFalse);
+
+      await tester.enterText(bw, '251');
+      await tester.pump();
+      expect(_saveEnabled(tester), isFalse);
+
+      await tester.enterText(bw, '80');
+      await tester.pump();
+      expect(_saveEnabled(tester), isTrue);
+    });
+
+    testWidgets('Düzenlenebilir tekrar 1–100 aralığında', (tester) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SetEffortSheet(
+              exercise: exerciseCatalog['standard_pull_up']!,
+              isTimed: false,
+              targetValue: 10,
+              valueEditable: true,
+              profileBodyWeightKg: 70,
+            ),
+          ),
+        ),
+      );
+      final value = find.byKey(const ValueKey('set_effort_value_field'));
+
+      await tester.enterText(value, '1000000');
+      await tester.pump();
+      expect(tester.widget<TextField>(value).controller!.text, '100');
+      expect(_saveEnabled(tester), isTrue);
+
+      await tester.enterText(value, '101');
+      await tester.pump();
+      expect(
+        find.text(
+          'Lütfen 1 – 100 tekrar arasında geçerli bir tekrar sayısı girin',
+        ),
+        findsOneWidget,
+      );
+      expect(_saveEnabled(tester), isFalse);
+
+      await tester.enterText(value, '0');
+      await tester.pump();
+      expect(_saveEnabled(tester), isFalse);
+    });
+
+    testWidgets('Düzenlenebilir izometrik süre 1–600 saniye', (tester) async {
+      tester.view.physicalSize = const Size(1000, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SetEffortSheet(
+              exercise: exerciseCatalog['standard_pull_up']!,
+              isTimed: true,
+              targetValue: 30,
+              valueEditable: true,
+              profileBodyWeightKg: 70,
+            ),
+          ),
+        ),
+      );
+      final value = find.byKey(const ValueKey('set_effort_value_field'));
+      await tester.enterText(value, '601');
+      await tester.pump();
+      expect(
+        find.text('Lütfen 1 – 600 saniye arasında geçerli bir süre girin'),
+        findsOneWidget,
+      );
+      expect(_saveEnabled(tester), isFalse);
+      await tester.enterText(value, '600');
+      await tester.pump();
+      expect(_saveEnabled(tester), isTrue);
+    });
   });
 }

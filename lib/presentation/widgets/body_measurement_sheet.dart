@@ -1,11 +1,11 @@
 // lib/presentation/widgets/body_measurement_sheet.dart
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:calisthenics_app/presentation/providers/body_measurements_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 /// Ölçü değerini "78.5 cm" biçiminde, girilmemişse "—" olarak yazar.
@@ -114,14 +114,28 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
 
   String _fmt(double v) => v.toStringAsFixed(v % 1 == 0 ? 0 : 1);
 
+  double? get _parsed =>
+      double.tryParse(_controller.text.trim().replaceAll(',', '.'));
+
+  bool get _isValid {
+    final parsed = _parsed;
+    return parsed != null && parsed >= widget.min && parsed <= widget.max;
+  }
+
+  String get _rangeError =>
+      'Lütfen ${_fmt(widget.min)} – ${_fmt(widget.max)} ${widget.unit} '
+      'arasında geçerli bir değer girin';
+
+  void _onChanged(String text) {
+    setState(() {
+      _error = text.trim().isEmpty || _isValid ? null : _rangeError;
+    });
+  }
+
   void _save() {
-    final text = _controller.text.trim().replaceAll(',', '.');
-    final parsed = double.tryParse(text);
-    if (parsed == null || parsed < widget.min || parsed > widget.max) {
-      setState(
-        () => _error =
-            '${_fmt(widget.min)}–${_fmt(widget.max)} ${widget.unit} arası gir.',
-      );
+    final parsed = _parsed;
+    if (parsed == null || !_isValid) {
+      setState(() => _error = _rangeError);
       return;
     }
     final rounded = (parsed * 10).roundToDouble() / 10;
@@ -163,17 +177,15 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
             ),
           ),
           const SizedBox(height: 4),
-          Text('Mezurayla, kas gevşekken ölç.', style: AppText.caption),
+          if (widget.hint != null) Text(widget.hint!, style: AppText.caption),
           const SizedBox(height: AppSpace.lg),
           TextField(
             key: const ValueKey('body-measurement-input'),
             controller: _controller,
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-              LengthLimitingTextInputFormatter(6),
-            ],
+            inputFormatters: decimalInputFormatters(),
+            onChanged: _onChanged,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _save(),
             style: AppText.metricS.copyWith(fontSize: 22),
@@ -182,6 +194,7 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
               suffixStyle: AppText.body.copyWith(color: AppColors.textMuted),
               hintText: '0',
               errorText: _error,
+              errorMaxLines: 2,
               filled: true,
               fillColor: AppColors.surfaceRaised,
               contentPadding: const EdgeInsets.symmetric(
@@ -206,7 +219,7 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
           PrimaryButton(
             key: const ValueKey('body-measurement-save'),
             label: 'Kaydet',
-            onPressed: _save,
+            onPressed: _isValid ? _save : null,
           ),
           if (widget.allowClear && widget.initial != null) ...[
             const SizedBox(height: AppSpace.sm),
