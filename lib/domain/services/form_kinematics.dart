@@ -32,6 +32,10 @@ enum FormAsymmetry {
 
   /// Çalışan bacak bükülür, destek bacağı düz uzanır (Single-Leg, Bulgarian).
   leg,
+
+  /// Tek kol barı ortadan kavrar; diğer kol gövde yanında serbest (One Arm
+  /// Pull-up).
+  oneArm,
 }
 
 /// Bir varyasyonun standart kalıba göre geometrik farkları.
@@ -161,7 +165,7 @@ class FormKinematics {
         pitch = kPitchDeg;
         platform = FormPlatform.hands;
       } else if (any(['decline'])) {
-        pitch = -kPitchDeg;
+        pitch = -kDeclinePitchDeg;
         platform = FormPlatform.feet;
       }
     }
@@ -186,7 +190,9 @@ class FormKinematics {
     }
 
     // Tek taraflı
-    if (any(['archer', 'typewriter'])) {
+    if (isPull && any(['one arm', 'tek kol', 'single arm'])) {
+      asym = FormAsymmetry.oneArm;
+    } else if (any(['archer', 'typewriter'])) {
       asym = FormAsymmetry.arm;
       grip = kArcherScale;
       flare = kWideScale;
@@ -247,8 +253,11 @@ class FormKinematics {
   /// Dar tutuşta dirsekler gövdeye bitişik.
   static const double kTuckedFlareScale = 0.3;
 
-  /// Incline / Decline gövde eğimi farkı.
+  /// Incline: gövde standarda göre baş yukarı eğimi.
   static const double kPitchDeg = 22;
+
+  /// Decline: dipte gövde ayaklardan ellere ~20° eğimle iner.
+  static const double kDeclinePitchDeg = 20;
 
   /// Pseudo planche: omuz bileğin ~0.16 birim (≈ 30 cm) önünde.
   static const double kPlancheLean = 0.16;
@@ -332,13 +341,13 @@ const Map<String, String> _idCues = {
       'Eller yükseltide, gövde ~22° baş yukarı; taşınan vücut ağırlığı '
       'oranı düşer, alt göğüs öne çıkar.',
   'decline_push_up':
-      'Ayaklar yükseltide, gövde ~22° baş aşağı; yük üst göğüs ve ön '
+      'Ayaklar yükseltide, gövde ~20° baş aşağı iner; yük üst göğüs ve ön '
       'omuza kayar.',
   'knee_push_up':
       'Dizler pivot olur; kaldıraç kısalır ve taşınan vücut ağırlığı '
       'oranı belirgin azalır.',
   'pike_push_up':
-      'Kalça yukarıda ters-V (~65°); itiş vektörü dikeye yaklaşır, yük '
+      'Kalça yukarıda ters-V (~65°); dipte baş ellerin hafif önüne iner, yük '
       'göğüsten ön omuza kayar.',
   'handstand_push_up':
       'Gövde tam dikey (90°); vücut ağırlığının tamamı omuz ve triseps '
@@ -365,11 +374,23 @@ const Map<String, String> _idCues = {
       'Eller omuz genişliğinin ~1.6× dışında; dirsekler yana açılır, '
       'kanatların dış lifleri öne çıkar.',
   'archer_pull_up':
-      'Çalışan kol bükülürken destek kolu yana düz uzanır; yükün çoğu tek '
-      'kola biner.',
+      'Kollar sırayla çeker: çalışan kol bükülürken diğeri yana düz gerilir; '
+      'yükün çoğu çeken kola biner.',
   'one_arm_pull_up':
-      'Tek kol tüm vücut ağırlığını taşır; gövde dönmesini karın ve oblikler '
-      'frenler.',
+      'Tek el barın ortasını kavrar, diğer kol serbesttir; gövde dönmesini '
+      'karın ve oblikler frenler.',
+  'towel_dead_hang':
+      'Bar yerine havludan tutunmak kavrama ve önkol (flexor) kaslarına binen '
+      'izometrik yükü maksimize eder.',
+  'hammer_curl':
+      'Avuçlar gövdeye bakar, dambıl çekiç gibi dik tutulur; yük brakiyoradiyal '
+      've önkola kayar.',
+  'rear_delt_fly':
+      'Gövde kalçadan ~45° öne eğik, sırt düz; kollar dirsekler hafif bükülü '
+      'omuz hizasında yanlara açılır.',
+  'lateral_raise':
+      'Kollar yanlardan omuz hizasına kalkar; dirsek hafif bükülü kalarak '
+      'yan omuz yüklenir.',
   'muscle_up':
       'Çekişin sonunda bilekler bar üstüne döner; çekiş itişe geçerken '
       'göğüs barın üzerine taşınır.',
@@ -398,7 +419,8 @@ const Map<String, String> _idCues = {
       'Ayaklar omuz genişliğinde, kalça ve diz birlikte bükülür; gövde '
       'dik kalarak quadriseps baskındır.',
   'lunge':
-      'Adım öne alınır, iki diz ~90°ye iner; ön bacak yükün çoğunu taşır.',
+      'Bacaklar sırayla öne alınır, iki diz ~90°ye iner; ön bacak yükün '
+      'çoğunu taşır.',
   'nordic_curl':
       'Dizler sabit, gövde düz bir çizgide öne düşerken hamstring eksantrik '
       'olarak frenler.',
@@ -422,8 +444,8 @@ const Map<String, String> _idCues = {
       'Sehpa eğimi itiş vektörünü yukarı çevirir; yük üst göğüs ve ön '
       'omuza kayar.',
   'decline_bench_press':
-      'Baş aşağı eğimde itiş vektörü aşağı döner; alt göğüs lifleri '
-      'öne çıkar.',
+      'Sehpa baş aşağı ~20° eğimli, bar alt göğse dik iner; alt göğüs '
+      'lifleri öne çıkar.',
   'hanging_leg_raise':
       'Bacaklar kalçadan ~90° öne kaldırılır; kalça fleksörleri ve alt '
       'karın uzun kaldıraca karşı çalışır.',
@@ -456,6 +478,10 @@ String biomechanicalFormCue(Exercise exercise) {
     return 'Çalışan kol bükülürken destek kolu yana düz uzanır; yükün çoğu '
         'tek kola biner.';
   }
+  if (k.asymmetry == FormAsymmetry.oneArm) {
+    return 'Tek el barın ortasını kavrar, diğer kol serbesttir; tüm vücut '
+        'ağırlığı tek kola biner.';
+  }
   if (k.asymmetry == FormAsymmetry.leg) {
     return 'Yük tek bacakta toplanır; destek bacağı yalnızca dengeye yardım '
         'eder, kalça stabilizatörleri devreye girer.';
@@ -477,8 +503,8 @@ String biomechanicalFormCue(Exercise exercise) {
         'oranı düşer.';
   }
   if (k.bodyPitchDeg < 0) {
-    return 'Ayaklar yükseltide, gövde ~22° baş aşağı; yük üst göğüs ve ön '
-        'omuza kayar.';
+    return 'Ayaklar yükseltide, gövde ~20° baş aşağı iner; yük üst göğüs ve '
+        'ön omuza kayar.';
   }
   if (k.isWideStance) {
     return 'Ayaklar omuz genişliğinin ~1.6× dışında, dizler dışa açılır; iç '

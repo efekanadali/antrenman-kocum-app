@@ -251,8 +251,15 @@ class FakeExerciseRepository implements ExerciseRepository {
         'Sık hata: Dirsek bükmek, omuzları geride bırakmak.',
   };
 
+  /// Kaldıraç katsayısından türetilen seviye / zorluğun gerçek antrenman
+  /// zorluğunu yansıtmadığı hareketler (biyomekanik katsayılar değişmez).
+  static const Map<String, (ExerciseLevel, DifficultyLevel)> levelOverrides = {
+    'one_arm_pull_up': (ExerciseLevel.advanced, DifficultyLevel.hard),
+  };
+
   static Exercise _toDomainExercise(String id, mli.Exercise source) {
-    final level = levelFromCoefficient(source.difficulty);
+    final override = levelOverrides[id];
+    final level = override?.$1 ?? levelFromCoefficient(source.difficulty);
     // Kütüphane kaydı kompartımanlarla tanımlıdır; boşsa eski bölge
     // ağırlıkları (`muscles`) kompartımanlara bölünür.
     final compartments = source.compartments.isNotEmpty
@@ -266,7 +273,8 @@ class FakeExerciseRepository implements ExerciseRepository {
       id: id,
       name: source.name,
       level: level,
-      difficulty: difficultyFromCoefficient(source.difficulty),
+      difficulty:
+          override?.$2 ?? difficultyFromCoefficient(source.difficulty),
       targetMuscleGroups: targetMuscles,
       muscleRatings: ratings,
       compartmentWeights: compartments,

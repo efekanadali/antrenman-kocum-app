@@ -55,7 +55,7 @@ void main() {
       expect(d.elbowFlareScale, lessThan(1));
 
       final dc = FormKinematics.of(decline);
-      expect(dc.bodyPitchDeg, -22);
+      expect(dc.bodyPitchDeg, -FormKinematics.kDeclinePitchDeg);
       expect(dc.platform, FormPlatform.feet);
 
       final ic = FormKinematics.of(incline);
@@ -148,10 +148,10 @@ void main() {
       );
     });
 
-    test('Decline Push-up: gövde 22° ayaklar yukarı, platform ayakta', () {
+    test('Decline Push-up: dipte gövde ~20° baş aşağı, platform ayakta', () {
       final g = ExerciseFormPreview.geometry(decline);
-      expect(g.bodyAngleTop - gStd.bodyAngleTop, closeTo(-22, 1e-6));
-      expect(g.bodyAngleBottom - gStd.bodyAngleBottom, closeTo(-22, 1e-6));
+      expect(g.bodyAngleBottom, closeTo(-20, 0.5));
+      expect(g.bodyAngleTop, lessThan(gStd.bodyAngleTop));
       expect(g.platform, FormPlatform.feet);
     });
 
@@ -247,6 +247,158 @@ void main() {
           ...ExerciseFormPreview.anatomyViolations(_named(n)),
       ];
       expect(violations, isEmpty, reason: violations.take(10).join(' | '));
+    });
+  });
+
+  group('Anatomik / görsel düzeltmeler', () {
+    test('Pike: eller zeminde omuz genişliğinde, dipte baş ellerin önünde',
+        () {
+      for (final t in const [0.0, 1.0]) {
+        final p = ExerciseFormPreview.probe(pike, t: t);
+        expect(p.sideWrist.dy, closeTo(p.floorY - 0.01, 0.02));
+        for (final w in p.frontWrists) {
+          expect((w.dx - 0.5).abs(), closeTo(0.14, 0.01));
+        }
+      }
+      final top = ExerciseFormPreview.probe(pike, t: 0);
+      final bottom = ExerciseFormPreview.probe(pike, t: 1);
+      // Başlangıçta kollar gergin, bitişte dirsekler bükülü.
+      expect(top.frontElbowInner.$1, greaterThan(150));
+      expect(bottom.frontElbowInner.$1, lessThan(120));
+      // Tripod: baş ellerin hafif önünde ve zeminin üstünde.
+      expect(bottom.sideHead.dx, greaterThan(bottom.sideWrist.dx));
+      expect(bottom.sideHead.dx - bottom.sideWrist.dx, lessThan(0.08));
+      expect(bottom.sideHead.dy, lessThan(bottom.floorY));
+    });
+
+    test('Decline Push-up: eller ve baş zeminin altına inmez', () {
+      for (final t in const [0.0, 0.5, 1.0]) {
+        final p = ExerciseFormPreview.probe(decline, t: t);
+        expect(p.sideWrist.dy, lessThanOrEqualTo(p.floorY));
+        expect(p.sideHead.dy + 0.05, lessThanOrEqualTo(p.floorY), reason: '$t');
+        for (final w in p.frontWrists) {
+          expect(w.dy, lessThanOrEqualTo(p.floorY), reason: '$t');
+        }
+        // Ayaklar platformda (zeminden belirgin yukarıda).
+        expect(p.sideNearAnkle.dy, lessThan(p.floorY - 0.1));
+      }
+    });
+
+    test('Archer / Lunge iki tarafı sırayla çalıştırır', () {
+      final archer = byId('archer_pull_up');
+      final right = ExerciseFormPreview.probe(archer);
+      final left = ExerciseFormPreview.probe(archer, mirrored: true);
+      expect(right.alternates, isTrue);
+      // Sporcu kameraya bakar: indeks 1 (ekran solu) sporcunun sağ kolu.
+      // 1. yarı: sağ kol bükülü çeker, sol düz; 2. yarı tersi.
+      expect(right.frontElbowInner.$2, lessThan(right.frontElbowInner.$1));
+      expect(left.frontElbowInner.$1, lessThan(left.frontElbowInner.$2));
+      expect(left.frontElbowInner.$1, closeTo(right.frontElbowInner.$2, 1));
+      expect(right.frontTorsoX, lessThan(0.5)); // gövde sağ kola kayar
+      expect(left.frontTorsoX - 0.5, closeTo(-(right.frontTorsoX - 0.5), 1e-6));
+
+      final lunge = byId('lunge');
+      final a = ExerciseFormPreview.probe(lunge);
+      final b = ExerciseFormPreview.probe(lunge, mirrored: true);
+      expect(a.alternates, isTrue);
+      expect(a.sideNearAnkle.dx, greaterThan(a.sideFarAnkle.dx)); // yakın önde
+      expect(b.sideFarAnkle.dx, greaterThan(b.sideNearAnkle.dx)); // uzak önde
+      expect(
+        ExerciseFormPreview.probe(byId('standard_pull_up')).alternates,
+        isFalse,
+      );
+    });
+
+    test('One Arm Pull-up: tek el bar ortasında, diğer kol serbest', () {
+      final e = byId('one_arm_pull_up');
+      expect(e.level, ExerciseLevel.advanced);
+      for (final t in const [0.0, 1.0]) {
+        final p = ExerciseFormPreview.probe(e, t: t);
+        final bar = p.barTop!;
+        expect((p.sideWrist - bar).distance, lessThan(0.01));
+        // Serbest el bardan belirgin aşağıda.
+        expect(p.sideFarWrist.dy - bar.dy, greaterThan(0.15));
+        final (work, free) = (p.frontWrists[0], p.frontWrists[1]);
+        expect((work.dx - 0.5).abs(), lessThan(0.03));
+        expect(work.dy, closeTo(bar.dy, 0.01));
+        expect(free.dy - bar.dy, greaterThan(0.15));
+        expect(p.gripLabel, 'Tek El · Nötr/Üstten');
+      }
+    });
+
+    test('Towel Dead Hang: havlu çizilir, eller bardan aşağıda; doğru ipucu',
+        () {
+      final e = byId('towel_dead_hang');
+      final p = ExerciseFormPreview.probe(e);
+      expect(p.towel, isTrue);
+      expect(p.sideWrist.dy - p.barTop!.dy, greaterThan(0.1));
+      expect(
+        ExerciseFormPreview.formCueFor(e),
+        'Bar yerine havludan tutunmak kavrama ve önkol (flexor) kaslarına '
+        'binen izometrik yükü maksimize eder.',
+      );
+    });
+
+    test('Decline Bench: sehpa baş aşağı ~20°, bar dikey iner', () {
+      final e = byId('decline_bench_press');
+      final top = ExerciseFormPreview.probe(e, t: 0);
+      final bottom = ExerciseFormPreview.probe(e, t: 1);
+      // Sehpa ayak (sol, yukarı) → baş (sağ, aşağı) yönünde 20° iner.
+      expect(top.benchTiltDeg, closeTo(20, 0.5));
+      expect(bottom.sideHead.dy, greaterThan(bottom.sideHip.dy));
+      expect(bottom.sideWrist.dx, closeTo(top.sideWrist.dx, 1e-6));
+      expect(bottom.sideWrist.dy, greaterThan(top.sideWrist.dy + 0.1));
+      // Alt göğüs: bar omuzla kalça arasında.
+      expect(bottom.sideWrist.dx, lessThan(bottom.sideShoulder.dx));
+      expect(bottom.sideWrist.dx, greaterThan(bottom.sideHip.dx));
+    });
+
+    test('Rear Delt Fly: gövde ~45° öne eğik, kollar yanlara açılır', () {
+      final e = byId('rear_delt_fly');
+      final top = ExerciseFormPreview.probe(e, t: 0);
+      final end = ExerciseFormPreview.probe(e, t: 1);
+      expect(end.sideTorsoFromVerticalDeg, closeTo(45, 1));
+      // Bitişte eller omuz hizasında yanlara açık (yukarı-geri değil).
+      for (final w in end.frontWrists) {
+        expect((w.dx - 0.5).abs(), greaterThan(0.3));
+      }
+      expect(top.frontWrists.first.dy, greaterThan(end.frontWrists.first.dy));
+      expect(end.frontElbowInner.$1, closeTo(165, 1));
+    });
+
+    test('Side Plank ve Hammer Curl rozet / ipucu', () {
+      expect(
+        ExerciseFormPreview.probe(byId('hammer_curl')).gripLabel,
+        'Omuz Genişliği · Nötr',
+      );
+      expect(
+        ExerciseFormPreview.formCueFor(byId('hammer_curl')),
+        contains('çekiç'),
+      );
+    });
+
+    testWidgets('Side Plank ve Hammer kartı hatasız çizilir', (tester) async {
+      for (final id in ['side_plank', 'hammer_curl', 'towel_dead_hang']) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExerciseFormPreview(
+                  key: ValueKey(id),
+                  exercise: byId(id),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+        for (final view in ['Ön', 'Yan']) {
+          await tester.tap(find.text(view));
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        expect(tester.takeException(), isNull, reason: id);
+      }
+      await tester.pumpWidget(const SizedBox());
     });
   });
 
