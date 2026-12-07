@@ -590,15 +590,22 @@ class _SessionCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final byId = {for (final e in catalog) e.id: e};
     final regions = _dayRegions(day, byId);
-    final regionText = regions.isEmpty
-        ? '${day.exercises.length} hareket'
-        : regions.map((r) => r.label).join(', ');
+    final isEmptyDay = day.exercises.isEmpty;
+    // Boş günde "0 hareket" / "0 hareket · 0 dk" tekrarı yerine tek bir
+    // durum satırı ve dokunma ipucu gösterilir.
+    final regionText = isEmptyDay
+        ? 'Henüz hareket eklenmedi'
+        : regions.isEmpty
+            ? '${day.exercises.length} hareket'
+            : regions.map((r) => r.label).join(', ');
     final mli = preview?.totalMli.round();
-    final meta = [
-      '${day.exercises.length} hareket',
-      '$_minutes dk',
-      if (mli != null && mli > 0) '$mli MLI',
-    ].join(' · ');
+    final meta = isEmptyDay
+        ? 'Dokunarak hareket ekle'
+        : [
+            '${day.exercises.length} hareket',
+            '$_minutes dk',
+            if (mli != null && mli > 0) '$mli MLI',
+          ].join(' · ');
 
     return AppSurface(
       padding: EdgeInsets.zero,
