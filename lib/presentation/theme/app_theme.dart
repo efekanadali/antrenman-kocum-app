@@ -53,6 +53,17 @@ class AppPalette {
     required this.brandTeal,
     required this.navHighlight,
     required this.tintAlpha,
+    required this.heroSurface,
+    required this.heroSurfaceEnd,
+    required this.heroBorder,
+    required this.onHero,
+    required this.onHeroMuted,
+    required this.heroTrack,
+    required this.energyStart,
+    required this.energyEnd,
+    required this.onEnergy,
+    required this.showcaseHome,
+    required this.showcaseGym,
   });
 
   final Brightness brightness;
@@ -97,17 +108,40 @@ class AppPalette {
   /// Renkli ikon kutucuklarının yumuşak zemin opaklığı.
   final double tintAlpha;
 
+  // ─── Atletik vitrin yüzeyleri ────────────────────────────────────────────
+  /// Ana sayfa "Bugünün Antrenmanı" obsidyen hero kartı (iki temada da koyu).
+  final Color heroSurface;
+  final Color heroSurfaceEnd;
+  final Color heroBorder;
+
+  /// Hero ve vitrin kartlarının üzerindeki metin/ikon (beyaz) ve soluk hali.
+  final Color onHero;
+  final Color onHeroMuted;
+
+  /// Hero kart üzerindeki segmentli halkanın boş segment rengi.
+  final Color heroTrack;
+
+  /// Enerji gradyanı (canlı mercan-kırmızı → turuncu): hero CTA.
+  final Color energyStart;
+  final Color energyEnd;
+  final Color onEnergy;
+
+  /// Hazır rutin vitrin kartı gradyanları (Ev: zümrüt-petrol,
+  /// Salon: lacivert-mercan), üç duraklı.
+  final List<Color> showcaseHome;
+  final List<Color> showcaseGym;
+
   bool get isDark => brightness == Brightness.dark;
 
-  /// Açık tema (varsayılan): kırık beyaz zemin, beyaz kartlar, obsidyen
-  /// CTA, zümrüt hazırlık ve mercan kas aktivasyonu.
+  /// Açık tema (varsayılan): tam beyaz zemin, #F8F9FA kartlar ve belirgin
+  /// 1px kenar, obsidyen CTA, zümrüt hazırlık ve mercan kas aktivasyonu.
   static const AppPalette light = AppPalette(
     brightness: Brightness.light,
-    background: Color(0xFFF5F6F8),
-    surface: Color(0xFFFFFFFF),
-    surfaceRaised: Color(0xFFF1F3F6),
-    hairline: Color(0xFFE2E8F0),
-    hairlineStrong: Color(0xFFCBD5E1),
+    background: Color(0xFFFFFFFF),
+    surface: Color(0xFFF8F9FA),
+    surfaceRaised: Color(0xFFF1F3F5),
+    hairline: Color(0xFFE5E7EB),
+    hairlineStrong: Color(0xFFD1D5DB),
     accent: Color(0xFF111827),
     accentSoft: Color(0xFF374151),
     onAccent: Color(0xFFFFFFFF),
@@ -119,13 +153,13 @@ class AppPalette {
     amber: Color(0xFFD97706),
     danger: Color(0xFFDC2626),
     nordicIce: Color(0xFF0284C7),
-    textHigh: Color(0xFF111827),
+    textHigh: Color(0xFF0B0F19),
     textMid: Color(0xFF4B5563),
     textMuted: Color(0xFF6B7280),
     chartNeutral: Color(0xFFD1D5DB),
     heroTop: Color(0xFFFFFFFF),
     heroGlow: Color(0x00FFFFFF),
-    shadow: Color(0x0F111827),
+    shadow: Color(0x14111827),
     anatomyMuscle: Color(0xFFE5E7EB),
     anatomyBase: Color(0xFFD1D5DB),
     chartSteps: [
@@ -143,39 +177,50 @@ class AppPalette {
     brandTeal: Color(0xFF14B8A6),
     navHighlight: Color(0xFF10B981),
     tintAlpha: 0.12,
+    heroSurface: Color(0xFF16181D),
+    heroSurfaceEnd: Color(0xFF0D0F13),
+    heroBorder: Color(0xFF16181D),
+    onHero: Color(0xFFFFFFFF),
+    onHeroMuted: Color(0xFFA3A9B6),
+    heroTrack: Color(0x2EFFFFFF),
+    energyStart: Color(0xFFE11D48),
+    energyEnd: Color(0xFFF97316),
+    onEnergy: Color(0xFFFFFFFF),
+    showcaseHome: [Color(0xFF021F1A), Color(0xFF065046), Color(0xFF0E7C7B)],
+    showcaseGym: [Color(0xFF0A1433), Color(0xFF1E2A5E), Color(0xFFE0573B)],
   );
 
-  /// Koyu tema: derin antrasit-lacivert zemin, katmanlı koyu kart yüzeyleri,
-  /// atletik yeşil vurgu ve karanlıkta göz yormayan canlı-pastel marka tonları.
+  /// Koyu tema: derin obsidyen zemin (#090B10), #131722 kart yüzeyleri,
+  /// ince #23293A çizgiler, atletik yeşil vurgu ve canlı-pastel marka tonları.
   static const AppPalette dark = AppPalette(
     brightness: Brightness.dark,
-    background: Color(0xFF0F131A),
-    surface: Color(0xFF181E29),
-    surfaceRaised: Color(0xFF1F2633),
-    hairline: Color(0xFF262F40),
-    hairlineStrong: Color(0xFF334056),
+    background: Color(0xFF090B10),
+    surface: Color(0xFF131722),
+    surfaceRaised: Color(0xFF1A1F2D),
+    hairline: Color(0xFF23293A),
+    hairlineStrong: Color(0xFF30384C),
     accent: Color(0xFFA3E635),
     accentSoft: Color(0xFFBEF264),
-    onAccent: Color(0xFF0F131A),
+    onAccent: Color(0xFF090B10),
     activation: Color(0xFFA3E635),
-    onActivation: Color(0xFF0F131A),
+    onActivation: Color(0xFF090B10),
     ring: Color(0xFFA3E635),
     emerald: Color(0xFF34D399),
     emeraldSoft: Color(0xFF6EE7B7),
     amber: Color(0xFFFBBF24),
     danger: Color(0xFFF87171),
     nordicIce: Color(0xFF60A5FA),
-    textHigh: Color(0xFFF2F4F7),
-    textMid: Color(0xFF9BA3AF),
-    textMuted: Color(0xFF6B7280),
+    textHigh: Color(0xFFF3F5F8),
+    textMid: Color(0xFF9CA3AF),
+    textMuted: Color(0xFF6B7385),
     chartNeutral: Color(0x38FFFFFF),
-    heroTop: Color(0xFF1F2633),
+    heroTop: Color(0xFF1A1F2D),
     heroGlow: Color(0x14FFFFFF),
-    shadow: Color(0x66000000),
-    anatomyMuscle: Color(0xFF2A3344),
-    anatomyBase: Color(0xFF202836),
+    shadow: Color(0x80000000),
+    anatomyMuscle: Color(0xFF262D3E),
+    anatomyBase: Color(0xFF1C2230),
     chartSteps: [
-      Color(0xFFF2F4F7),
+      Color(0xFFF3F5F8),
       Color(0x99FFFFFF),
       Color(0x61FFFFFF),
       Color(0x38FFFFFF),
@@ -189,6 +234,17 @@ class AppPalette {
     brandTeal: Color(0xFF2DD4BF),
     navHighlight: Color(0xFFA3E635),
     tintAlpha: 0.18,
+    heroSurface: Color(0xFF1A1F2C),
+    heroSurfaceEnd: Color(0xFF0F121A),
+    heroBorder: Color(0xFF2A3245),
+    onHero: Color(0xFFFFFFFF),
+    onHeroMuted: Color(0xFF9EA6B6),
+    heroTrack: Color(0x26FFFFFF),
+    energyStart: Color(0xFFF43F5E),
+    energyEnd: Color(0xFFFB923C),
+    onEnergy: Color(0xFFFFFFFF),
+    showcaseHome: [Color(0xFF02201B), Color(0xFF065046), Color(0xFF0F8A87)],
+    showcaseGym: [Color(0xFF0A1433), Color(0xFF22306A), Color(0xFFEA6A4C)],
   );
 }
 
@@ -287,6 +343,26 @@ class AppColors {
   /// Renkli ikon kutucuğu zemini: açık temada %12, koyu temada %18 opaklık.
   static double get tintAlpha => _p.tintAlpha;
 
+  // ─── Atletik Vitrin ────────────────────────────────────────────────────────
+  static Color get heroSurface => _p.heroSurface;
+  static Color get heroSurfaceEnd => _p.heroSurfaceEnd;
+  static Color get heroBorder => _p.heroBorder;
+  static Color get onHero => _p.onHero;
+  static Color get onHeroMuted => _p.onHeroMuted;
+  static Color get heroTrack => _p.heroTrack;
+  static Color get energyStart => _p.energyStart;
+  static Color get energyEnd => _p.energyEnd;
+  static Color get onEnergy => _p.onEnergy;
+  static List<Color> get showcaseHome => _p.showcaseHome;
+  static List<Color> get showcaseGym => _p.showcaseGym;
+
+  /// Hero CTA'nın enerji gradyanı (mercan-kırmızı → turuncu).
+  static LinearGradient get energyGradient => LinearGradient(
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+    colors: [_p.energyStart, _p.energyEnd],
+  );
+
   /// [color] tonunun yumuşak (pastel) zemin hali.
   static Color tint(Color color) => color.withValues(alpha: _p.tintAlpha);
 }
@@ -320,11 +396,15 @@ class AppTheme {
       width: AppSpace.hairline,
     );
 
+    // Tüm slotlar açıkça tanımlanır: başlık/metrik slotları Barlow Condensed,
+    // gövde/etiket slotları Plus Jakarta Sans (varsayılan Roboto kalmaz).
     final textTheme = TextTheme(
+      displayLarge: _t(AppText.metricXL.copyWith(fontSize: 57)),
+      displayMedium: _t(AppText.metricXL),
       displaySmall: _t(AppText.metricL),
       headlineLarge: _t(AppText.pageTitle),
-      headlineMedium: _t(AppText.pageTitle.copyWith(fontSize: 26)),
-      headlineSmall: _t(AppText.pageTitle.copyWith(fontSize: 22)),
+      headlineMedium: _t(AppText.pageTitle.copyWith(fontSize: 30)),
+      headlineSmall: _t(AppText.pageTitle.copyWith(fontSize: 26)),
       titleLarge: _t(AppText.cardTitle.copyWith(fontSize: 20)),
       titleMedium: _t(AppText.cardTitle.copyWith(fontSize: 16)),
       titleSmall: _t(AppText.cardTitle.copyWith(fontSize: 14)),
@@ -333,7 +413,7 @@ class AppTheme {
       bodySmall: _t(AppText.caption),
       labelLarge: _t(AppText.button),
       labelMedium: _t(AppText.caption.copyWith(color: AppColors.textMid)),
-      labelSmall: _t(AppText.sectionLabel),
+      labelSmall: _t(AppText.caption.copyWith(fontSize: 11)),
     );
 
     return ThemeData(
@@ -359,6 +439,7 @@ class AppTheme {
         outline: AppColors.hairlineStrong,
         outlineVariant: AppColors.hairline,
       ),
+      fontFamilyFallback: const [AppFonts.body],
       textTheme: textTheme,
       iconTheme: IconThemeData(color: AppColors.textMid, size: 20),
       appBarTheme: AppBarTheme(
@@ -393,9 +474,7 @@ class AppTheme {
           foregroundColor: AppColors.onAccent,
           elevation: 0,
           minimumSize: const Size(0, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
+          shape: const StadiumBorder(),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -403,9 +482,7 @@ class AppTheme {
           backgroundColor: AppColors.accent,
           foregroundColor: AppColors.onAccent,
           minimumSize: const Size(0, 52),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
+          shape: const StadiumBorder(),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -415,9 +492,7 @@ class AppTheme {
             color: AppColors.hairlineStrong,
             width: AppSpace.hairline,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
+          shape: const StadiumBorder(),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -498,14 +573,12 @@ class AppTheme {
         backgroundColor: AppColors.surfaceRaised,
         selectedColor: AppColors.accent,
         checkmarkColor: AppColors.onAccent,
-        side: BorderSide.none,
+        side: BorderSide(color: AppColors.hairline, width: AppSpace.hairline),
         labelStyle: _t(AppText.caption.copyWith(color: AppColors.textHigh)),
         secondaryLabelStyle: _t(
           AppText.caption.copyWith(color: AppColors.onAccent),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.chip),
-        ),
+        shape: const StadiumBorder(),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: AppColors.textMid,

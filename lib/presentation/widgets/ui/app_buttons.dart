@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 
-/// Ana aksiyon butonu. Atletik yeşil (accent) yalnızca burada dolgu olarak
-/// kullanılır; üzerindeki metin koyu obsidyendir (onAccent).
+/// Ana aksiyon butonu: hap (stadium) biçimli, dolu [AppColors.accent]
+/// (açıkta obsidyen, koyuda atletik yeşil); üzerindeki metin [AppColors.onAccent].
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -31,7 +31,7 @@ class PrimaryButton extends StatelessWidget {
     );
     return SizedBox(
       width: expand ? double.infinity : null,
-      height: 52,
+      height: 54,
       child: ElevatedButton(
         onPressed: onPressed,
         style: ElevatedButton.styleFrom(
@@ -41,9 +41,7 @@ class PrimaryButton extends StatelessWidget {
           disabledForegroundColor: AppColors.textMuted,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
+          shape: const StadiumBorder(),
         ),
         child: child,
       ),
@@ -51,7 +49,7 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-/// İkincil buton: saydam zemin + hairline kenar, nötr metin.
+/// İkincil buton: hap biçimli, saydam zemin + 1px kenar, nötr metin.
 class GhostButton extends StatelessWidget {
   const GhostButton({
     super.key,
@@ -98,9 +96,7 @@ class GhostButton extends StatelessWidget {
             color: borderColor ?? AppColors.hairlineStrong,
             width: AppSpace.hairline,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.control),
-          ),
+          shape: const StadiumBorder(),
         ),
         child: _ButtonContent(
           label: label,
@@ -109,6 +105,75 @@ class GhostButton extends StatelessWidget {
           iconSize: 16,
           gap: 6,
           style: AppText.button.copyWith(fontSize: 14),
+        ),
+      ),
+    );
+  }
+}
+
+/// Hero kartların enerji CTA'sı: tam genişlikte, mercan-kırmızı → turuncu
+/// gradyanlı hap buton ([AppColors.energyGradient]).
+class EnergyButton extends StatelessWidget {
+  const EnergyButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.play_arrow_rounded,
+    this.height = 56,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.5,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            gradient: AppColors.energyGradient,
+            shadows: [
+              BoxShadow(
+                color: AppColors.energyStart.withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPressed,
+              child: SizedBox(
+                width: double.infinity,
+                height: height,
+                child: Center(
+                  child: _ButtonContent(
+                    label: label,
+                    icon: icon,
+                    iconColor: AppColors.onEnergy,
+                    iconSize: 22,
+                    gap: AppSpace.sm,
+                    style: AppText.button.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.onEnergy,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
+import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
@@ -12,6 +13,7 @@ import 'package:calisthenics_app/domain/services/exercise_mli_resolver.dart';
 import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
+import 'package:calisthenics_app/presentation/providers/theme_mode_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
@@ -166,9 +168,13 @@ class _TodayPlan {
     required this.day,
     required this.compartmentLoad,
     required this.totalMli,
+    this.programDays = 0,
   });
 
   final String? programName;
+
+  /// Aktif programın haftalık gün sayısı (program yoksa 0).
+  final int programDays;
   final CustomProgramDay? day;
 
   /// Kompartıman başına tahmini MLI (hareket MLI'ı × kompartıman ağırlığı).
@@ -235,6 +241,7 @@ class _TodayPlan {
         day: null,
         compartmentLoad: const {},
         totalMli: 0,
+        programDays: active.days.length,
       );
     }
 
@@ -256,6 +263,7 @@ class _TodayPlan {
       day: day,
       compartmentLoad: load,
       totalMli: total,
+      programDays: active.days.length,
     );
   }
 }
@@ -289,6 +297,15 @@ const List<String> _weekdayNames = [
   'Cumartesi',
   'Pazar',
 ];
+const List<String> _weekdayShort = [
+  'Pzt',
+  'Sal',
+  'Çar',
+  'Per',
+  'Cum',
+  'Cmt',
+  'Paz',
+];
 const List<String> _monthNames = [
   'Ocak',
   'Şubat',
@@ -320,6 +337,16 @@ class HomeTodayScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
+  /// Google'a bağlı hesabın ilk adı; yoksa "Sporcu" (Profil ile aynı kural).
+  String _firstName() {
+    final user = ref.watch(authUserProvider).valueOrNull;
+    final linked =
+        user?.providerData.any((p) => p.providerId == 'google.com') ?? false;
+    final name = linked ? user?.displayName?.trim() ?? '' : '';
+    if (name.isEmpty) return 'Sporcu';
+    return name.split(RegExp(r'\s+')).first;
+  }
+
   @override
   Widget build(BuildContext context) {
     final sessions =
@@ -355,12 +382,17 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
             AppSpace.section * 2,
           ),
           children: [
-            _DashboardHeader(today: data.today),
+            _DashboardHeader(today: data.today, name: _firstName()),
             const SizedBox(height: AppSpace.xxl),
             _TodayCard(
               workout: plan.insight(HomeTodayScreen._todayWorkout),
+              statuses: statuses,
+            ),
+            const SizedBox(height: AppSpace.md),
+            _SummaryStrip(
               data: data,
               statuses: statuses,
+              weeklyTarget: plan.programDays > 0 ? plan.programDays : 3,
             ),
             const ReferenceNote(
               kRecoveryReferenceNote,
@@ -383,54 +415,395 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
-  const _DashboardHeader({required this.today});
+/// Modern üst şerit: avatar + selamlama solda, kompakt Koç Asistanı ve tema
+/// aksiyonu sağda.
+class _DashboardHeader extends ConsumerWidget {
+  const _DashboardHeader({required this.today, required this.name});
 
   final DateTime today;
+  final String name;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final dateLabel =
-        '${_weekdayNames[today.weekday - 1]} · ${today.day} ${_monthNames[today.month - 1]}';
+        '${_weekdayShort[today.weekday - 1]} · ${today.day} ${_monthNames[today.month - 1]}';
+    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
+        Container(
+          width: 42,
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppColors.heroSurface,
+            border: Border.all(color: AppColors.hairline, width: 2),
+          ),
+          child: Text(
+            trUpper(name.characters.first),
+            style: AppText.metricS.copyWith(
+              fontSize: 21,
+              fontWeight: FontWeight.w800,
+              color: AppColors.onHero,
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm + 2),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(trUpper(dateLabel), style: AppText.sectionLabel),
-              const SizedBox(height: 6),
-              Text('Bugün', style: AppText.pageTitle),
+              Text(
+                trUpper(dateLabel),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.sectionLabel.copyWith(fontSize: 12),
+              ),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Merhaba $name',
+                  key: const ValueKey('home-greeting'),
+                  maxLines: 1,
+                  style: AppText.pageTitle.copyWith(fontSize: 25),
+                ),
+              ),
             ],
           ),
         ),
-        const SizedBox(width: AppSpace.md),
+        const SizedBox(width: 6),
         GhostButton(
           key: const ValueKey('home-coach-assistant'),
           label: 'Koç Asistanı',
           icon: Icons.forum_outlined,
-          height: 40,
-          backgroundColor: AppColors.brandTeal.withValues(alpha: 0.10),
+          height: 36,
+          backgroundColor: AppColors.tint(AppColors.brandTeal),
           borderColor: AppColors.brandTeal.withValues(alpha: 0.35),
           iconColor: AppColors.brandTeal,
           onPressed: () => Navigator.of(context).pushNamed(AppRoutes.coachChat),
+        ),
+        const SizedBox(width: 6),
+        Semantics(
+          button: true,
+          label: isDark ? 'Açık temaya geç' : 'Koyu temaya geç',
+          excludeSemantics: true,
+          child: Material(
+            color: AppColors.surface,
+            shape: CircleBorder(
+              side: BorderSide(
+                color: AppColors.hairline,
+                width: AppSpace.hairline,
+              ),
+            ),
+            child: InkWell(
+              key: const ValueKey('home-theme-toggle'),
+              customBorder: const CircleBorder(),
+              onTap: () =>
+                  ref.read(themeModeProvider.notifier).setDark(!isDark),
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Icon(
+                  isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                  size: 18,
+                  color: AppColors.textHigh,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
   }
 }
 
+/// "Bugünün Antrenmanı" — iki temada da obsidyen, yüksek kontrastlı hero kart:
+/// beyaz Barlow başlık, sağda canlı segmentli toparlanma halkası ve tam
+/// genişlikte enerji gradyanlı "Antrenmana Başla" butonu.
 class _TodayCard extends StatelessWidget {
-  const _TodayCard({
-    required this.workout,
-    required this.data,
-    required this.statuses,
-  });
+  const _TodayCard({required this.workout, required this.statuses});
 
   final HomeInsightData workout;
+  final List<_RegionStatus> statuses;
+
+  @override
+  Widget build(BuildContext context) {
+    final recovering = statuses.where((s) => !s.ready).toList()
+      ..sort((a, b) => a.progress.compareTo(b.progress));
+    final mostFatigued = recovering.isEmpty ? null : recovering.first;
+    final readiness = statuses.isEmpty
+        ? 1.0
+        : statuses.fold<double>(0, (a, s) => a + s.progress) / statuses.length;
+    final readinessStatus = RecoveryReadiness.fromProgress(readiness);
+    final statusColor = readinessStatus.color;
+    final percent = (readiness * 100).round();
+
+    final radius = BorderRadius.circular(AppRadius.card + 8);
+    return DecoratedBox(
+      key: const ValueKey('home-hero-card'),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
+        ),
+        border: Border.all(
+          color: AppColors.heroBorder,
+          width: AppSpace.hairline,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.isDark
+                ? AppColors.shadow
+                : AppColors.heroSurface.withValues(alpha: 0.28),
+            blurRadius: 30,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            // Toparlanma durumuna göre üst köşe ışıltısı (Hazır/Kısmi/Dinlenme).
+            Positioned(
+              top: -140,
+              right: -120,
+              width: 320,
+              height: 320,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: const ValueKey('home-readiness-glow'),
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      colors: [
+                        statusColor.withValues(alpha: 0.30),
+                        statusColor.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // Alt köşeden sızan enerji tonu.
+            Positioned(
+              bottom: -150,
+              left: -110,
+              width: 300,
+              height: 300,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      colors: [
+                        AppColors.energyStart.withValues(alpha: 0.18),
+                        AppColors.energyStart.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xxl,
+                AppSpace.xxl,
+                AppSpace.xxl,
+                AppSpace.xl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _HeroTag(
+                              label: trUpper('Bugünün antrenmanı'),
+                              color: AppColors.energyEnd,
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            Text(
+                              workout.hasWorkoutToday
+                                  ? workout.workoutTitle
+                                  : 'Dinlenme günü',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.heroTitle.copyWith(
+                                color: AppColors.onHero,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              workout.hasWorkoutToday
+                                  ? workout.workoutFocus
+                                  : 'Aktif toparlanma ve esneme',
+                              style: AppText.body.copyWith(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.onHeroMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.md),
+                      Semantics(
+                        label: 'Hazırlık yüzde $percent, '
+                            '${readinessStatus.label}',
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SegmentedRing(
+                              value: readiness,
+                              size: 96,
+                              strokeWidth: 7,
+                              segments: 24,
+                              gapDegrees: 4,
+                              color: statusColor,
+                              trackColor: AppColors.heroTrack,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '%$percent',
+                                    style: AppText.metricM.copyWith(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.onHero,
+                                      height: 1,
+                                    ),
+                                  ),
+                                  Text(
+                                    trUpper('hazır'),
+                                    style: AppText.sectionLabel.copyWith(
+                                      fontSize: 10,
+                                      color: statusColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                            SizedBox(
+                              width: 104,
+                              child: Text(
+                                readinessStatus.label,
+                                key: const ValueKey('home-readiness-status'),
+                                textAlign: TextAlign.center,
+                                style: AppText.caption.copyWith(
+                                  fontSize: 11.5,
+                                  color: statusColor,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (mostFatigued != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    _HeroFatigueChip(status: mostFatigued),
+                  ],
+                  const SizedBox(height: AppSpace.xl),
+                  EnergyButton(
+                    key: const ValueKey('home-start-workout'),
+                    label: 'Antrenmana Başla',
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.stats),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Hero kart üzerindeki küçük, renkli noktalı Barlow etiket.
+class _HeroTag extends StatelessWidget {
+  const _HeroTag({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        Text(
+          label,
+          style: AppText.sectionLabel.copyWith(color: AppColors.onHeroMuted),
+        ),
+      ],
+    );
+  }
+}
+
+/// En yorgun bölgenin hero kart üzerindeki yarı saydam hap etiketi.
+class _HeroFatigueChip extends StatelessWidget {
+  const _HeroFatigueChip({required this.status});
+
+  final _RegionStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = RecoveryReadiness.fromProgress(status.progress).color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.onHero.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.onHero.withValues(alpha: 0.10)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StatusDot(color: color),
+          const SizedBox(width: 6),
+          Text(
+            '${status.region.label} toparlanıyor · '
+            '%${(status.progress * 100).round()}',
+            style: AppText.caption.copyWith(
+              color: AppColors.onHero,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hero kartın altındaki 3'lü kompakt özet şeridi: Son Yük (MLI),
+/// Bölge Hazır ve Haftalık Görev (+ seri).
+class _SummaryStrip extends StatelessWidget {
+  const _SummaryStrip({
+    required this.data,
+    required this.statuses,
+    required this.weeklyTarget,
+  });
+
   final _DashboardData data;
   final List<_RegionStatus> statuses;
+  final int weeklyTarget;
 
   @override
   Widget build(BuildContext context) {
@@ -442,219 +815,141 @@ class _TodayCard extends StatelessWidget {
               RecoveryReadiness.ready,
         )
         .length;
-    final recovering = statuses.where((s) => !s.ready).toList()
-      ..sort((a, b) => a.progress.compareTo(b.progress));
-    final mostFatigued = recovering.isEmpty ? null : recovering.first;
-    final readiness = statuses.isEmpty
-        ? 1.0
-        : statuses.fold<double>(0, (a, s) => a + s.progress) / statuses.length;
-    final readinessStatus = RecoveryReadiness.fromProgress(readiness);
-    // Toparlanma durumuna göre üst köşe ışıltısı (Hazır / Kısmi / Dinlenme).
-    final glow = readinessStatus.color.withValues(
-      alpha: AppColors.isDark ? 0.16 : 0.12,
-    );
-
-    final radius = BorderRadius.circular(AppRadius.card + 4);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.heroTop, AppColors.surface],
-          stops: [0, 0.55],
-        ),
-        border: Border.all(
-          color: AppColors.hairlineStrong,
-          width: AppSpace.hairline,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadow,
-            blurRadius: 28,
-            offset: Offset(0, 10),
+    final lastLoad = data.lastLoad;
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _StatTile(
+              key: const ValueKey('home-stat-last-load'),
+              icon: Icons.bolt_outlined,
+              color: AppColors.brandCoral,
+              value: lastLoad == null ? '—' : lastLoad.round().toString(),
+              unit: lastLoad == null ? null : 'MLI',
+              label: 'Son yük',
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm + 2),
+          Expanded(
+            child: _StatTile(
+              key: const ValueKey('home-stat-ready'),
+              icon: Icons.accessibility_new_outlined,
+              color: AppColors.brandEmerald,
+              value: '$readyCount',
+              unit: '/${statuses.length}',
+              label: 'Bölge hazır',
+              valueColor: readyCount == statuses.length
+                  ? AppColors.emerald
+                  : null,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm + 2),
+          Expanded(
+            child: _StatTile(
+              key: const ValueKey('home-stat-weekly'),
+              icon: Icons.local_fire_department_outlined,
+              color: AppColors.brandAmber,
+              value: '${data.activeDays}',
+              unit: '/$weeklyTarget',
+              label: 'Haftalık görev',
+              badge: data.streak > 0 ? '${data.streak} gün seri' : null,
+            ),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
-          children: [
-            // Üst kenardan sızan yumuşak ışık.
-            Positioned(
-              top: -120,
-              left: -40,
-              right: -40,
-              height: 220,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      colors: [
-                        AppColors.heroGlow,
-                        AppColors.heroGlow.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: -130,
-              right: -110,
-              width: 280,
-              height: 280,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  key: const ValueKey('home-readiness-glow'),
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      colors: [glow, glow.withValues(alpha: 0)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpace.xxl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.value,
+    required this.label,
+    this.unit,
+    this.valueColor,
+    this.badge,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String value;
+  final String? unit;
+  final String label;
+  final Color? valueColor;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSurface(
+      radius: AppRadius.card + 2,
+      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TintedIconBox(
+            icon: icon,
+            color: color,
+            size: 30,
+            iconSize: 17,
+            radius: 9,
+          ),
+          const SizedBox(height: AppSpace.md),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SectionHeader(
-                              'Bugünün antrenmanı',
-                              padding: EdgeInsets.only(bottom: AppSpace.sm),
-                            ),
-                            Text(
-                              workout.hasWorkoutToday
-                                  ? workout.workoutTitle
-                                  : 'Dinlenme günü',
-                              style: AppText.pageTitle.copyWith(fontSize: 26),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              workout.hasWorkoutToday
-                                  ? workout.workoutFocus
-                                  : 'Aktif toparlanma ve esneme',
-                              style: AppText.bodyMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.lg),
-                      Semantics(
-                        label: 'Hazırlık yüzde ${(readiness * 100).round()}, '
-                            '${readinessStatus.label}',
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SegmentedRing(
-                              value: readiness,
-                              size: 78,
-                              color: readinessStatus.color,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '%${(readiness * 100).round()}',
-                                    style: AppText.metricS.copyWith(fontSize: 17),
-                                  ),
-                                  Text(
-                                    'hazır',
-                                    style: AppText.caption.copyWith(
-                                      fontSize: 10,
-                                      color: readinessStatus.color,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            SizedBox(
-                              width: 96,
-                              child: Text(
-                                readinessStatus.label,
-                                key: const ValueKey('home-readiness-status'),
-                                textAlign: TextAlign.center,
-                                style: AppText.caption.copyWith(
-                                  fontSize: 11,
-                                  color: readinessStatus.color,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpace.xl),
-                  const Hairline(),
-                  const SizedBox(height: AppSpace.xl),
-                  IntrinsicHeight(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: MetricValue(
-                            value: data.lastLoad == null
-                                ? '—'
-                                : data.lastLoad!.round().toString(),
-                            unit: data.lastLoad == null ? null : 'MLI',
-                            label: 'Son yük',
-                          ),
-                        ),
-                        const Hairline.vertical(),
-                        const SizedBox(width: AppSpace.lg),
-                        Expanded(
-                          child: MetricValue(
-                            value: '$readyCount',
-                            unit: '/${statuses.length}',
-                            label: 'Bölge hazır',
-                            valueColor: readyCount == statuses.length
-                                ? AppColors.emerald
-                                : null,
-                          ),
-                        ),
-                        const Hairline.vertical(),
-                        const SizedBox(width: AppSpace.lg),
-                        Expanded(
-                          child: mostFatigued == null
-                              ? const MetricValue(
-                                  value: 'Tümü',
-                                  label: 'Toparlandı',
-                                )
-                              : MetricValue(
-                                  leading: StatusDot(
-                                    color: RecoveryReadiness.fromProgress(
-                                      mostFatigued.progress,
-                                    ).color,
-                                  ),
-                                  value:
-                                      '%${(mostFatigued.progress * 100).round()}',
-                                  label: mostFatigued.region.label,
-                                ),
-                        ),
-                      ],
+                  TextSpan(
+                    text: value,
+                    style: AppText.metricM.copyWith(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      color: valueColor,
                     ),
                   ),
-                  const SizedBox(height: AppSpace.xxl),
-                  PrimaryButton(
-                    label: 'Antrenmana Başla',
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed(AppRoutes.stats),
-                  ),
+                  if (unit != null)
+                    TextSpan(
+                      text: unit == 'MLI' ? ' $unit' : unit,
+                      style: AppText.unit,
+                    ),
                 ],
+              ),
+              maxLines: 1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: AppText.caption.copyWith(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMid,
+              ),
+            ),
+          ),
+          if (badge != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              badge!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: color,
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

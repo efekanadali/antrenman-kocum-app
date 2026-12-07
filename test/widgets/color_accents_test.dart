@@ -11,11 +11,30 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   tearDown(() => AppColors.apply(AppPalette.light));
 
-  test('koyu tema antrasit-lacivert zemin ve katmanlı yüzey kullanır', () {
+  test('açık tema tam beyaz zemin, #F8F9FA kart ve 1px kenar kullanır', () {
+    const p = AppPalette.light;
+    expect(p.background, const Color(0xFFFFFFFF));
+    expect(p.surface, const Color(0xFFF8F9FA));
+    expect(p.hairline, const Color(0xFFE5E7EB));
+    expect(AppSpace.hairline, 1.0);
+  });
+
+  test('hero kart iki temada da koyu, CTA enerji gradyanlıdır', () {
+    expect(AppPalette.light.heroSurface, const Color(0xFF16181D));
+    expect(AppPalette.light.energyStart, const Color(0xFFE11D48));
+    expect(AppPalette.light.energyEnd, const Color(0xFFF97316));
+    for (final p in [AppPalette.light, AppPalette.dark]) {
+      expect(p.heroSurface.computeLuminance(), lessThan(0.05));
+      expect(p.showcaseHome.length, 3);
+      expect(p.showcaseGym.length, 3);
+    }
+  });
+
+  test('koyu tema derin obsidyen zemin ve katmanlı yüzey kullanır', () {
     const p = AppPalette.dark;
-    expect(p.background, const Color(0xFF0F131A));
-    expect(p.surface, const Color(0xFF181E29));
-    expect(p.hairline, const Color(0xFF262F40));
+    expect(p.background, const Color(0xFF090B10));
+    expect(p.surface, const Color(0xFF131722));
+    expect(p.hairline, const Color(0xFF23293A));
     expect(p.tintAlpha, 0.18);
     expect(AppPalette.light.tintAlpha, 0.12);
   });

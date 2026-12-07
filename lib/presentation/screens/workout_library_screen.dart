@@ -258,59 +258,70 @@ class _TypeStrip extends StatelessWidget {
       (ExerciseType.calisthenics, 'Kalistenik ($calisthenics)', 10),
       (ExerciseType.bodybuilding, 'Vücut Geliştirme ($bodybuilding)', 14),
     ];
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.isDark ? AppColors.surface : AppColors.hairline,
-        borderRadius: BorderRadius.circular(14),
-        border: AppColors.isDark
-            ? Border.all(color: AppColors.hairline, width: AppSpace.hairline)
-            : null,
-      ),
-      child: Row(
-        children: [
-          for (final item in items)
-            Expanded(
-              flex: item.$3,
-              child: GestureDetector(
-                key: ValueKey('library-type-${item.$1?.name ?? 'all'}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(item.$1),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected == item.$1
-                        ? (AppColors.isDark
-                              ? AppColors.accent
-                              : AppColors.surface)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      item.$2,
-                      maxLines: 1,
-                      style: AppText.caption.copyWith(
-                        fontSize: 13,
-                        fontWeight: selected == item.$1
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected == item.$1
-                            ? (AppColors.isDark
-                                  ? AppColors.onAccent
-                                  : AppColors.textHigh)
-                            : AppColors.textMid,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            flex: items[i].$3,
+            child: _TypePill(
+              key: ValueKey('library-type-${items[i].$1?.name ?? 'all'}'),
+              label: items[i].$2,
+              selected: selected == items[i].$1,
+              onTap: () => onChanged(items[i].$1),
             ),
+          ),
         ],
+      ],
+    );
+  }
+}
+
+/// Tür şeridinin keskin kontrastlı hap butonu: seçili = dolu vurgu,
+/// seçili değil = kart yüzeyi + belirgin kenar.
+class _TypePill extends StatelessWidget {
+  const _TypePill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accent : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? AppColors.accent : AppColors.hairlineStrong,
+            width: AppSpace.hairline,
+          ),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: AppText.button.copyWith(
+              fontSize: 13.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? AppColors.onAccent : AppColors.textHigh,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -544,25 +555,20 @@ class _RegionPill extends StatelessWidget {
           ),
           alignment: compact ? null : Alignment.center,
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.accent
-                : compact
-                ? AppColors.surface
-                : AppColors.isDark
-                ? Colors.transparent
-                : AppColors.surfaceRaised,
+            color: isSelected ? AppColors.accent : AppColors.surface,
             borderRadius: radius,
-            border: isSelected || (!compact && !AppColors.isDark)
-                ? null
-                : Border.all(color: AppColors.hairlineStrong, width: 1),
+            border: Border.all(
+              color: isSelected ? AppColors.accent : AppColors.hairlineStrong,
+              width: AppSpace.hairline,
+            ),
           ),
           child: Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.caption.copyWith(
+            style: AppText.button.copyWith(
               fontSize: compact ? 12 : 13,
-              fontWeight: FontWeight.w600,
+              fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
               color: isSelected ? AppColors.onAccent : AppColors.textHigh,
             ),
           ),

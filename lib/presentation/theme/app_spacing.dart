@@ -18,8 +18,8 @@ class AppSpace {
   /// Kart iç boşluğu (hero kartlarda [xxl]).
   static const double card = 20;
 
-  /// Bölüm ayırıcı çizgi kalınlığı.
-  static const double hairline = 0.5;
+  /// Kart kenarı ve bölüm ayırıcı çizgi kalınlığı (belirgin 1px).
+  static const double hairline = 1.0;
 }
 
 /// Köşe yarıçapları.

@@ -20,6 +20,7 @@ import 'package:calisthenics_app/presentation/providers/workout_history_provider
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
 import 'package:calisthenics_app/domain/services/program_editor.dart';
+import 'package:calisthenics_app/presentation/widgets/athlete_silhouette.dart';
 import 'package:calisthenics_app/presentation/widgets/program_editing.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -258,22 +259,27 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 ),
             ],
             const SizedBox(height: AppSpace.section),
-            const SectionHeader('Hazır rutinler'),
+            const SectionHeader(
+              'Hazır rutinler',
+              padding: EdgeInsets.only(bottom: AppSpace.md),
+            ),
             _ProgramTypeCard(
               title: 'Evde Antrenman',
               subtitle: 'Ekipmansız saf vücut ağırlığı ve kaldıraç planı.',
               schedule: '3 Gün / Hafta',
               duration: '35-45 dk',
               location: 'Ev & Park',
-              icon: Icons.home_outlined,
-              color: AppColors.brandEmerald,
+              pose: AthletePose.pushUp,
+              gradient: AppColors.showcaseHome,
+              glow: AppColors.brandEmerald,
+              showcaseKey: const ValueKey('routine-showcase-home'),
               onTap: () => Navigator.pushNamed(
                 context,
                 AppRoutes.customProgramDetail,
                 arguments: homeProgramTemplate,
               ),
             ),
-            const SizedBox(height: 12.0),
+            const SizedBox(height: AppSpace.md),
             _ProgramTypeCard(
               title: 'Spor Salonu',
               subtitle:
@@ -281,8 +287,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               schedule: '3 Gün / Hafta',
               duration: '45-60 dk',
               location: 'Spor Salonu',
-              icon: Icons.fitness_center_outlined,
-              color: AppColors.brandCobalt,
+              pose: AthletePose.overheadPress,
+              gradient: AppColors.showcaseGym,
+              glow: AppColors.brandCoral,
+              showcaseKey: const ValueKey('routine-showcase-gym'),
               onTap: () => Navigator.pushNamed(
                 context,
                 AppRoutes.customProgramDetail,
@@ -782,7 +790,9 @@ class _SessionCard extends ConsumerWidget {
   }
 }
 
-/// Hazır Rutin Kartı (Ev / Salon) - Mat Grafit Yüzey ve Volkanik Turuncu Aksan
+/// Hazır rutin vitrin kartı (Ev / Salon): zengin koyu gradyan, sağda özel
+/// çizilmiş atletik vektör silüet ([AthletePose]) ve üzerinde kalın beyaz
+/// Barlow Condensed başlık.
 class _ProgramTypeCard extends StatelessWidget {
   const _ProgramTypeCard({
     required this.title,
@@ -790,9 +800,11 @@ class _ProgramTypeCard extends StatelessWidget {
     required this.schedule,
     required this.duration,
     required this.location,
-    required this.icon,
-    required this.color,
+    required this.pose,
+    required this.gradient,
+    required this.glow,
     required this.onTap,
+    this.showcaseKey,
   });
 
   final String title;
@@ -800,97 +812,186 @@ class _ProgramTypeCard extends StatelessWidget {
   final String schedule;
   final String duration;
   final String location;
-  final IconData icon;
+  final AthletePose pose;
 
-  /// Kategori rengi (ev: zümrüt, salon: kobalt).
-  final Color color;
+  /// Üç duraklı vitrin gradyanı ([AppColors.showcaseHome] / `showcaseGym`).
+  final List<Color> gradient;
+
+  /// Silüetin arkasındaki ışıltı rengi.
+  final Color glow;
   final VoidCallback onTap;
+  final Key? showcaseKey;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final radius = BorderRadius.circular(AppRadius.card + 6);
+    final onHero = AppColors.onHero;
+    return DecoratedBox(
+      key: showcaseKey,
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16.0),
-        border: Border.all(color: AppColors.border, width: 1.0),
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradient,
+          stops: const [0, 0.6, 1],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: gradient.first.withValues(
+              alpha: AppColors.isDark ? 0.5 : 0.25,
+            ),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Material(
-        color: Colors.transparent,
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16.0),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: SizedBox(
+            height: 196,
+            child: Stack(
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TintedIconBox(
-                      icon: icon,
-                      color: color,
-                      size: 44.0,
-                      iconSize: 22.0,
-                      radius: 12.0,
-                    ),
-                    const SizedBox(width: 12.0),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              color: AppColors.textHigh,
-                              fontSize: 16.0,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 4.0),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              color: AppColors.textMid,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8.0),
-                    // Aksan Butonu / Oku
-                    Container(
-                      width: 32.0,
-                      height: 32.0,
+                Positioned(
+                  right: -60,
+                  top: -40,
+                  width: 260,
+                  height: 260,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceSoft,
-                        borderRadius: BorderRadius.circular(8.0),
-                        border: Border.all(color: AppColors.border, width: 1.0),
-                      ),
-                      child: Icon(
-                        Icons.arrow_forward_rounded,
-                        color: AppColors.volcanic,
-                        size: 16.0,
+                        gradient: RadialGradient(
+                          colors: [
+                            glow.withValues(alpha: 0.45),
+                            glow.withValues(alpha: 0),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 14.0),
-                Wrap(
-                  spacing: 8.0,
-                  runSpacing: 8.0,
-                  children: [
-                    _InfoPill(label: schedule),
-                    _InfoPill(label: duration),
-                    _InfoPill(label: location),
-                  ],
+                // Silüet başlığın altında/yanında kalır; metinle çakışmaz.
+                Positioned(
+                  right: pose == AthletePose.pushUp ? 8 : 16,
+                  top: pose == AthletePose.pushUp ? 96 : 56,
+                  bottom: 12,
+                  width: pose == AthletePose.pushUp ? 168 : 118,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: AthleteSilhouettePainter(
+                        pose: pose,
+                        color: onHero.withValues(alpha: 0.92),
+                        decorColor: onHero.withValues(alpha: 0.09),
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(AppSpace.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _GlassPill(
+                        label: trUpper('Hazır rutin · $location'),
+                        strong: true,
+                      ),
+                      const SizedBox(height: AppSpace.md),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 44),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            style: AppText.heroTitle.copyWith(
+                              fontSize: 34,
+                              color: onHero,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      FractionallySizedBox(
+                        widthFactor: 0.5,
+                        alignment: Alignment.centerLeft,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.caption.copyWith(
+                                fontSize: 12.5,
+                                color: onHero.withValues(alpha: 0.78),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      _GlassPill(label: '$schedule · $duration'),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  right: AppSpace.lg,
+                  top: AppSpace.lg,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: onHero.withValues(alpha: 0.14),
+                      border: Border.all(color: onHero.withValues(alpha: 0.22)),
+                    ),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 17,
+                      color: onHero,
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Vitrin kartları üzerindeki yarı saydam (cam) hap etiket.
+class _GlassPill extends StatelessWidget {
+  const _GlassPill({required this.label, this.strong = false});
+
+  final String label;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final onHero = AppColors.onHero;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: onHero.withValues(alpha: strong ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: onHero.withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        label,
+        style: strong
+            ? AppText.sectionLabel.copyWith(fontSize: 11, color: onHero)
+            : AppText.caption.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: onHero,
+              ),
       ),
     );
   }
@@ -1081,7 +1182,7 @@ class _CustomProgramCard extends ConsumerWidget {
                       ),
                       label: const Text('Sil'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFEF4444),
+                        backgroundColor: AppColors.danger,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10.0),
@@ -1219,7 +1320,7 @@ class _ErrorProgramCard extends StatelessWidget {
       ),
       child: Text(
         'Programlar yüklenemedi: $message',
-        style: const TextStyle(color: Color(0xFFEF4444), fontSize: 13.0),
+        style: TextStyle(color: AppColors.danger, fontSize: 13.0),
       ),
     );
   }

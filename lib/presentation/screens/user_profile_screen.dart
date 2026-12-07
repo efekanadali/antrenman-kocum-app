@@ -1006,11 +1006,35 @@ class _ProfileHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasPhoto = photoUrl != null && photoUrl!.isNotEmpty;
     final hours = totalSeconds / 3600;
-    return AppSurface(
-      radius: AppRadius.card + 4,
+    final onHero = AppColors.onHero;
+    final radius = BorderRadius.circular(AppRadius.card + 8);
+    // Ana sayfadaki hero kartla aynı obsidyen yüzey (iki temada da koyu).
+    return Container(
+      key: const ValueKey('profile-hero-card'),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
+        ),
+        border: Border.all(
+          color: AppColors.heroBorder,
+          width: AppSpace.hairline,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.isDark
+                ? AppColors.shadow
+                : AppColors.heroSurface.withValues(alpha: 0.22),
+            blurRadius: 26,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
       padding: const EdgeInsets.fromLTRB(
         AppSpace.xl,
-        AppSpace.xxl,
+        AppSpace.xl,
         AppSpace.xl,
         AppSpace.xl,
       ),
@@ -1021,11 +1045,11 @@ class _ProfileHeroCard extends StatelessWidget {
             children: [
               Text(
                 'Son: $lastWorkoutLabel',
-                style: AppText.caption.copyWith(color: AppColors.textMuted),
+                style: AppText.caption.copyWith(color: AppColors.onHeroMuted),
               ),
             ],
           ),
-          const SizedBox(height: AppSpace.xl),
+          const SizedBox(height: AppSpace.sm),
           Stack(
             clipBehavior: Clip.none,
             children: [
@@ -1037,15 +1061,15 @@ class _ProfileHeroCard extends StatelessWidget {
                 ),
                 child: CircleAvatar(
                   radius: 42,
-                  backgroundColor: AppColors.surfaceRaised,
+                  backgroundColor: onHero.withValues(alpha: 0.10),
                   backgroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
                   child: hasPhoto
                       ? null
                       : Text(
                           _initials,
                           style: AppText.metricL.copyWith(
-                            fontSize: 28,
-                            color: AppColors.textHigh,
+                            fontSize: 32,
+                            color: onHero,
                           ),
                         ),
                 ),
@@ -1059,7 +1083,7 @@ class _ProfileHeroCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: AppColors.emerald,
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.surface, width: 2),
+                    border: Border.all(color: AppColors.heroSurface, width: 2),
                   ),
                   child: const Icon(
                     Icons.bolt_rounded,
@@ -1077,7 +1101,7 @@ class _ProfileHeroCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: AppText.pageTitle.copyWith(fontSize: 24),
+            style: AppText.heroTitle.copyWith(fontSize: 32, color: onHero),
           ),
           const SizedBox(height: 4),
           Text(
@@ -1089,7 +1113,7 @@ class _ProfileHeroCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: AppText.caption.copyWith(
               fontSize: 13,
-              color: AppColors.textMid,
+              color: AppColors.onHeroMuted,
             ),
           ),
           const SizedBox(height: AppSpace.md),
@@ -1101,7 +1125,8 @@ class _ProfileHeroCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.hairline, width: 1),
+                color: onHero.withValues(alpha: 0.08),
+                border: Border.all(color: onHero.withValues(alpha: 0.16)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1109,7 +1134,7 @@ class _ProfileHeroCard extends StatelessWidget {
                   Icon(
                     Icons.track_changes_outlined,
                     size: 15,
-                    color: AppColors.activation,
+                    color: AppColors.energyEnd,
                   ),
                   const SizedBox(width: 6),
                   Text(
@@ -1117,7 +1142,7 @@ class _ProfileHeroCard extends StatelessWidget {
                     style: AppText.caption.copyWith(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textHigh,
+                      color: onHero,
                     ),
                   ),
                   if (onTargetTap != null) ...[
@@ -1125,7 +1150,7 @@ class _ProfileHeroCard extends StatelessWidget {
                     Icon(
                       Icons.edit_outlined,
                       size: 13,
-                      color: AppColors.textMuted,
+                      color: AppColors.onHeroMuted,
                     ),
                   ],
                 ],
@@ -1135,12 +1160,9 @@ class _ProfileHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpace.xl),
           Container(
             decoration: BoxDecoration(
-              color: AppColors.surfaceRaised,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AppColors.hairline,
-                width: AppSpace.hairline,
-              ),
+              color: onHero.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: onHero.withValues(alpha: 0.10)),
             ),
             padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
             child: IntrinsicHeight(
@@ -1154,7 +1176,7 @@ class _ProfileHeroCard extends StatelessWidget {
                       onTap: onHistoryTap,
                     ),
                   ),
-                  const Hairline.vertical(),
+                  Hairline.vertical(color: onHero.withValues(alpha: 0.12)),
                   Expanded(
                     child: _HeroMetric(
                       key: const ValueKey('profile-metric-duration'),
@@ -1166,14 +1188,14 @@ class _ProfileHeroCard extends StatelessWidget {
                       onTap: onHistoryTap,
                     ),
                   ),
-                  const Hairline.vertical(),
+                  Hairline.vertical(color: onHero.withValues(alpha: 0.12)),
                   Expanded(
                     child: _HeroMetric(
                       key: const ValueKey('profile-metric-streak'),
                       value: '$streak',
                       unit: 'Gün',
                       label: 'Seri',
-                      color: streak > 0 ? AppColors.activation : null,
+                      color: streak > 0 ? AppColors.energyEnd : null,
                       onTap: onStreakTap,
                     ),
                   ),
@@ -1205,7 +1227,7 @@ class _HeroMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? AppColors.textHigh;
+    final c = color ?? AppColors.onHero;
     return InkWell(
       onTap: onTap,
       child: Column(
@@ -1224,7 +1246,7 @@ class _HeroMetric extends StatelessWidget {
                     TextSpan(
                       text: ' $unit',
                       style: AppText.unit.copyWith(
-                        color: color ?? AppColors.textMid,
+                        color: color ?? AppColors.onHeroMuted,
                       ),
                     ),
                 ],
@@ -1232,7 +1254,10 @@ class _HeroMetric extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(label, style: AppText.caption),
+          Text(
+            label,
+            style: AppText.caption.copyWith(color: AppColors.onHeroMuted),
+          ),
         ],
       ),
     );

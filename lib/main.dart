@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -16,6 +17,7 @@ import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _registerFontLicenses();
   await Firebase.initializeApp();
 
   // Arka plan servisleri: Veritabanı tohumlama ve streak/antrenman senkronizasyonu
@@ -29,6 +31,20 @@ void main() async {
   } catch (_) {}
 
   runApp(const ProviderScope(child: MyApp()));
+}
+
+/// Gömülü Google Fonts ailelerinin SIL OFL 1.1 lisanslarını lisans
+/// sayfasına ekler.
+void _registerFontLicenses() {
+  LicenseRegistry.addLicense(() async* {
+    for (final (family, file) in const [
+      ('Plus Jakarta Sans', 'OFL-PlusJakartaSans.txt'),
+      ('Barlow Condensed', 'OFL-BarlowCondensed.txt'),
+    ]) {
+      final text = await rootBundle.loadString('assets/fonts/$file');
+      yield LicenseEntryWithLineBreaks([family], text);
+    }
+  });
 }
 
 Future<void> _syncStreakAndWorkoutsOnLaunch(FirestoreService firestoreService) async {
