@@ -18,6 +18,9 @@ import 'package:calisthenics_app/presentation/providers/exercise_list_provider.d
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
+import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
+import 'package:calisthenics_app/domain/services/program_editor.dart';
+import 'package:calisthenics_app/presentation/widgets/program_editing.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class StatsScreen extends ConsumerStatefulWidget {
@@ -201,7 +204,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               for (var i = 0; i < active.days.length; i++) ...[
                 if (i > 0) const SizedBox(height: AppSpace.md),
                 _SessionCard(
-                  programName: active.name,
+                  key: ValueKey('session-card-${active.days[i].dayIndex}'),
+                  program: active,
                   day: active.days[i],
                   catalog: catalog,
                   preview: resolver == null
@@ -215,16 +219,25 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       i == doneThisWeek % active.days.length,
                 ),
               ],
+              const SizedBox(height: AppSpace.md),
+              GhostButton(
+                key: const ValueKey('program-add-day'),
+                label: 'Antrenman Günü Ekle',
+                icon: Icons.add_rounded,
+                expand: true,
+                onPressed: () => editProgram(ref, active!.id, addProgramDay),
+              ),
               const SizedBox(height: AppSpace.lg),
               Align(
                 alignment: Alignment.centerLeft,
                 child: GhostButton(
+                  key: const ValueKey('program-detail-button'),
                   label: 'Program detayı',
                   icon: Icons.tune_rounded,
                   onPressed: () => Navigator.pushNamed(
                     context,
-                    AppRoutes.customProgramDetail,
-                    arguments: active,
+                    AppRoutes.programManage,
+                    arguments: active!.id,
                   ),
                 ),
               ),
@@ -263,7 +276,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             const SizedBox(height: 12.0),
             _ProgramTypeCard(
               title: 'Spor Salonu',
-              subtitle: 'Barfiks barı, paralel bar ve serbest ağırlık birleşimi.',
+              subtitle:
+                  'Barfiks barı, paralel bar ve serbest ağırlık birleşimi.',
               schedule: '3 Gün / Hafta',
               duration: '45-60 dk',
               location: 'Spor Salonu',
@@ -511,16 +525,19 @@ class _ActiveProgramCard extends StatelessWidget {
   }
 }
 
-class _SessionCard extends StatelessWidget {
+enum _SessionAction { edit, delete }
+
+class _SessionCard extends ConsumerWidget {
   const _SessionCard({
-    required this.programName,
+    super.key,
+    required this.program,
     required this.day,
     required this.catalog,
     required this.preview,
     required this.isNext,
   });
 
-  final String programName;
+  final CustomProgram program;
   final CustomProgramDay day;
   final List<Exercise> catalog;
   final ProgramPreview? preview;
@@ -536,18 +553,33 @@ class _SessionCard extends StatelessWidget {
   }
 
   void _start(BuildContext context) {
+    if (day.exercises.isEmpty) {
+      _edit(context);
+      return;
+    }
     Navigator.pushNamed(
       context,
       AppRoutes.customProgramDaySession,
       arguments: CustomProgramDaySessionArgs(
-        programName: programName,
+        programName: program.name,
         day: day,
       ),
     );
   }
 
+  void _edit(BuildContext context) {
+    Navigator.pushNamed(
+      context,
+      AppRoutes.programDayEditor,
+      arguments: ProgramDayEditorArgs(
+        programId: program.id,
+        dayIndex: day.dayIndex,
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final byId = {for (final e in catalog) e.id: e};
     final regions = _dayRegions(day, byId);
     final regionText = regions.isEmpty
@@ -562,7 +594,7 @@ class _SessionCard extends StatelessWidget {
 
     return AppSurface(
       padding: EdgeInsets.zero,
-      onTap: () => _start(context),
+      onTap: () => _edit(context),
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -654,11 +686,12 @@ class _SessionCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpace.sm),
-                    if (isNext)
+                    if (isNext && day.exercises.isNotEmpty)
                       Material(
                         color: AppColors.accent,
                         shape: const CircleBorder(),
                         child: InkWell(
+                          key: ValueKey('session-play-${day.dayIndex}'),
                           customBorder: const CircleBorder(),
                           onTap: () => _start(context),
                           child: SizedBox(
@@ -671,13 +704,73 @@ class _SessionCard extends StatelessWidget {
                             ),
                           ),
                         ),
-                      )
-                    else
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 22,
+                      ),
+                    PopupMenuButton<_SessionAction>(
+                      key: ValueKey('session-menu-${day.dayIndex}'),
+                      tooltip: 'Seçenekler',
+                      color: AppColors.surface,
+                      icon: Icon(
+                        Icons.more_vert,
+                        size: 20,
                         color: AppColors.textMuted,
                       ),
+                      onSelected: (action) {
+                        switch (action) {
+                          case _SessionAction.edit:
+                            _edit(context);
+                          case _SessionAction.delete:
+                            deleteProgramDayFlow(context, ref, program, day);
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: _SessionAction.edit,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_outlined,
+                                size: 18,
+                                color: AppColors.textMid,
+                              ),
+                              const SizedBox(width: AppSpace.sm),
+                              Flexible(
+                                child: Text(
+                                  'Hareketleri Düzenle',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.body,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: _SessionAction.delete,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.delete_outline,
+                                size: 18,
+                                color: canRemoveProgramDay(program)
+                                    ? AppColors.danger
+                                    : AppColors.textMuted,
+                              ),
+                              const SizedBox(width: AppSpace.sm),
+                              Flexible(
+                                child: Text(
+                                  'Bu Günü Sil',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.body.copyWith(
+                                    color: canRemoveProgramDay(program)
+                                        ? AppColors.danger
+                                        : AppColors.textMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),

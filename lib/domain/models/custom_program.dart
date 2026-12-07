@@ -37,6 +37,22 @@ class CustomProgramExercise {
     this.loadKg,
   });
 
+  CustomProgramExercise copyWith({
+    int? sets,
+    int? value,
+    double? loadKg,
+    bool clearLoadKg = false,
+  }) {
+    return CustomProgramExercise(
+      exerciseId: exerciseId,
+      exerciseName: exerciseName,
+      sets: sets ?? this.sets,
+      value: value ?? this.value,
+      isTimed: isTimed,
+      loadKg: clearLoadKg ? null : (loadKg ?? this.loadKg),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'exerciseId': exerciseId,
         'exerciseName': exerciseName,
@@ -76,6 +92,18 @@ class CustomProgramDay {
     required this.exercises,
   });
 
+  CustomProgramDay copyWith({
+    int? dayIndex,
+    String? name,
+    List<CustomProgramExercise>? exercises,
+  }) {
+    return CustomProgramDay(
+      dayIndex: dayIndex ?? this.dayIndex,
+      name: name ?? this.name,
+      exercises: exercises ?? this.exercises,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'dayIndex': dayIndex,
         'name': name,
@@ -112,6 +140,21 @@ class CustomProgram {
 
   int get totalExercises =>
       days.fold(0, (sum, day) => sum + day.exercises.length);
+
+  CustomProgram copyWith({
+    String? name,
+    List<CustomProgramDay>? days,
+  }) {
+    final nextDays = days ?? this.days;
+    return CustomProgram(
+      id: id,
+      name: name ?? this.name,
+      // Gün sayısı her zaman gerçek gün listesiyle eşit tutulur.
+      daysCount: days == null ? daysCount : nextDays.length,
+      days: nextDays,
+      createdAt: createdAt,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,

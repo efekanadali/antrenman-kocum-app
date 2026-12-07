@@ -17,6 +17,8 @@ import 'package:calisthenics_app/presentation/screens/custom_plan_screen.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_detail_screen.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/main_swipe_shell.dart';
+import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
+import 'package:calisthenics_app/presentation/screens/program_manage_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_history_screen.dart';
 import 'package:calisthenics_app/presentation/screens/analytics_screen.dart';
 import 'package:calisthenics_app/presentation/screens/coach_chat_screen.dart';
@@ -32,6 +34,8 @@ class AppRoutes {
   static const String customPlan = '/custom-plan';
   static const String customProgramDetail = '/custom-program-detail';
   static const String customProgramDaySession = '/custom-program/day-session';
+  static const String programDayEditor = '/custom-program/day-editor';
+  static const String programManage = '/custom-program/manage';
   static const String athleteProfile = '/profile/athlete';
   static const String streakDetails = '/profile/streak';
   static const String weeklyGoal = '/profile/weekly-goal';
@@ -156,6 +160,24 @@ class AppRoutes {
         }
         return _buildSlideRoute(
           page: CustomProgramDaySessionScreen(args: args),
+          settings: settings,
+        );
+      case programDayEditor:
+        final args = settings.arguments;
+        if (args is! ProgramDayEditorArgs) {
+          return _buildInvalidArgsRoute(settings);
+        }
+        return _buildSlideRoute(
+          page: ProgramDayEditorScreen(args: args),
+          settings: settings,
+        );
+      case programManage:
+        final programId = settings.arguments;
+        if (programId is! String) {
+          return _buildInvalidArgsRoute(settings);
+        }
+        return _buildSlideRoute(
+          page: ProgramManageScreen(programId: programId),
           settings: settings,
         );
       case athleteProfile:

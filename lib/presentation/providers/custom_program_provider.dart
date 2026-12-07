@@ -38,6 +38,19 @@ class CustomProgramNotifier extends AsyncNotifier<List<CustomProgram>> {
     await _pushToCloud(program);
   }
 
+  /// Aynı `id`'li programı [program] ile değiştirir (gün / hareket
+  /// düzenlemeleri); yerelde saklar ve buluta yükler.
+  Future<void> updateProgram(CustomProgram program) async {
+    final current = state.value ?? <CustomProgram>[];
+    final updated = [
+      for (final item in current)
+        if (item.id == program.id) program else item,
+    ];
+    state = AsyncData(updated);
+    await _saveLocal(updated);
+    await _pushToCloud(program);
+  }
+
   Future<void> removeProgram(String id) async {
     final current = state.value ?? <CustomProgram>[];
     final updated = current.where((item) => item.id != id).toList();
