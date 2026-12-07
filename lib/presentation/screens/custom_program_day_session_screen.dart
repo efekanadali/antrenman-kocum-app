@@ -17,6 +17,7 @@ import 'package:calisthenics_app/presentation/providers/exercise_repository_prov
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
 class CustomProgramDaySessionArgs {
@@ -45,6 +46,7 @@ class _CustomProgramDaySessionScreenState
   late final List<List<int?>> _actualRirs;
   late final List<List<double?>> _actualExtraWeights;
   late final List<List<double?>> _actualBodyWeights;
+  late final List<List<double?>> _actualLoads;
   ExerciseMliResolver _resolver = ExerciseMliResolver();
   Map<String, double> _lastSetLoadByMuscle = <String, double>{};
   Map<MuscleCompartment, double> _lastSetCompartmentLoad =
@@ -58,6 +60,10 @@ class _CustomProgramDaySessionScreenState
   static const int _defaultRir = 2;
   static const double _defaultBodyWeightKg = 70.0;
   double _lastBodyWeightKg = _defaultBodyWeightKg;
+  double _profileBodyWeightKg = _defaultBodyWeightKg;
+
+  /// Seans içinde hareket başına son girilen dış ağırlık (kg).
+  final Map<String, double> _lastLoadByExercise = <String, double>{};
   Timer? _workTimer;
   Duration _workElapsed = Duration.zero;
   bool _workPaused = false;
@@ -80,8 +86,21 @@ class _CustomProgramDaySessionScreenState
     _actualBodyWeights = widget.args.day.exercises
         .map((exercise) => List<double?>.filled(exercise.sets, null))
         .toList();
+    _actualLoads = widget.args.day.exercises
+        .map((exercise) => List<double?>.filled(exercise.sets, null))
+        .toList();
+    _loadProfileBodyWeight();
     _loadExerciseDetails();
     _startWorkTimer();
+  }
+
+  Future<void> _loadProfileBodyWeight() async {
+    final savedWeight = await loadProfileBodyWeightKg();
+    if (savedWeight == null || !mounted) return;
+    setState(() {
+      _profileBodyWeightKg = savedWeight;
+      _lastBodyWeightKg = savedWeight;
+    });
   }
 
   Future<void> _loadExerciseDetails() async {
@@ -133,6 +152,7 @@ class _CustomProgramDaySessionScreenState
         final extraWeightKg =
             _actualExtraWeights[exerciseIndex][setIndex] ?? 0.0;
         final bodyWeightKg = _actualBodyWeights[exerciseIndex][setIndex];
+        final loadKg = _actualLoads[exerciseIndex][setIndex];
         sets.add(
           customExercise.isTimed
               ? mli.WorkoutSet(
@@ -141,14 +161,14 @@ class _CustomProgramDaySessionScreenState
                   durationInSeconds: actualValue,
                   extraWeightKg: extraWeightKg,
                   bodyWeightKg: bodyWeightKg,
-                  loadKg: customExercise.loadKg,
+                  loadKg: loadKg,
                 )
               : mli.WorkoutSet(
                   reps: actualValue,
                   rir: rir,
                   extraWeightKg: extraWeightKg,
                   bodyWeightKg: bodyWeightKg,
-                  loadKg: customExercise.loadKg,
+                  loadKg: loadKg,
                 ),
         );
       }
@@ -250,154 +270,25 @@ class _CustomProgramDaySessionScreenState
     return _actualValues[index].where((value) => value != null).length;
   }
 
-  Future<_SetEffortResult?> _askSetEffort({required bool isTimed}) async {
-    var extraWeightText = '0';
-    var bodyWeightText = _lastBodyWeightKg.toStringAsFixed(1);
-
-    final selected = await showModalBottomSheet<_SetEffortResult>(
-      isScrollControlled: true,
+  Future<SetEffortResult?> _askSetEffort(
+    CustomProgramExercise exercise,
+    mli.Exercise mliExercise,
+  ) async {
+    final initialLoad =
+        _lastLoadByExercise[exercise.exerciseId] ??
+        await loadLastLiftedWeightKg(exercise.exerciseId) ??
+        exercise.loadKg;
+    if (!mounted) return null;
+    return showSetEffortSheet(
       context: context,
-      builder: (context) {
-        var tempRir = _defaultRir;
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 20.0) +
-                  EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isTimed
-                        ? 'Kaç saniye daha durabilirdin?'
-                        : 'Kaç tekrar daha çıkarabilirdin?',
-                    style: AppText.cardTitle,
-                  ),
-                  const SizedBox(height: 4.0),
-                  Text('Yedekte kalan tekrar (RIR)', style: AppText.caption),
-                  const SizedBox(height: AppSpace.lg),
-                  Wrap(
-                    spacing: AppSpace.sm,
-                    runSpacing: AppSpace.sm,
-                    children: List.generate(isTimed ? 11 : 5, (rir) {
-                      final isSelected = tempRir == rir;
-                      return GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setModalState(() {
-                            tempRir = rir;
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          width: 44,
-                          height: 44,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isSelected
-                                ? AppColors.accent
-                                : AppColors.surfaceRaised,
-                          ),
-                          child: Text(
-                            '$rir',
-                            style: AppText.metricS.copyWith(
-                              fontSize: 15,
-                              color: isSelected
-                                  ? AppColors.onAccent
-                                  : AppColors.textMid,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: AppSpace.xl),
-                  TextFormField(
-                    initialValue: extraWeightText,
-                    onChanged: (value) {
-                      extraWeightText = value;
-                    },
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Ekstra ağırlık (kg)',
-                      hintText: '0',
-                    ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  TextFormField(
-                    initialValue: bodyWeightText,
-                    onChanged: (value) {
-                      bodyWeightText = value;
-                    },
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Vücut ağırlığı (kg)',
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textMid,
-                          ),
-                          child: const Text('Vazgeç'),
-                        ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () {
-                            FocusManager.instance.primaryFocus?.unfocus();
-                            final extraWeight =
-                                double.tryParse(
-                                  extraWeightText.trim().replaceAll(',', '.'),
-                                ) ??
-                                0.0;
-                            final bodyWeight = double.tryParse(
-                              bodyWeightText.trim().replaceAll(',', '.'),
-                            );
-
-                            if (extraWeight < 0 ||
-                                bodyWeight == null ||
-                                bodyWeight <= 0) {
-                              return;
-                            }
-
-                            Navigator.pop(
-                              context,
-                              _SetEffortResult(
-                                rir: tempRir,
-                                extraWeightKg: extraWeight,
-                                bodyWeightKg: bodyWeight,
-                              ),
-                            );
-                          },
-                          child: const Text('Kaydet'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      exercise: mliExercise,
+      isTimed: exercise.isTimed,
+      targetValue: exercise.value,
+      profileBodyWeightKg: _profileBodyWeightKg,
+      initialBodyWeightKg: _lastBodyWeightKg,
+      initialLoadKg: initialLoad,
+      defaultRir: _defaultRir,
     );
-
-    return selected;
   }
 
   Future<void> _completeSet(CustomProgramDay day) async {
@@ -416,31 +307,21 @@ class _CustomProgramDaySessionScreenState
     }
     final activeExercise = day.exercises[index];
     final targetValue = activeExercise.value;
-    final effort = await _askSetEffort(isTimed: activeExercise.isTimed);
+    final exerciseDetail = _resolveExerciseDetail(activeExercise);
+    final mliExercise = _buildMliExercise(activeExercise, exerciseDetail);
+    final effort = await _askSetEffort(activeExercise, mliExercise);
     if (!mounted || effort == null) {
       return;
     }
 
     HapticFeedback.selectionClick();
 
-    final exerciseDetail = _resolveExerciseDetail(activeExercise);
-    final mliExercise = _buildMliExercise(activeExercise, exerciseDetail);
-    final setEntry = activeExercise.isTimed
-        ? mli.WorkoutSet(
-            reps: 0,
-            rir: effort.rir,
-            durationInSeconds: targetValue,
-            extraWeightKg: effort.extraWeightKg,
-            bodyWeightKg: effort.bodyWeightKg,
-            loadKg: activeExercise.loadKg,
-          )
-        : mli.WorkoutSet(
-            reps: targetValue,
-            rir: effort.rir,
-            extraWeightKg: effort.extraWeightKg,
-            bodyWeightKg: effort.bodyWeightKg,
-            loadKg: activeExercise.loadKg,
-          );
+    final setEntry = effort.toWorkoutSet(isTimed: activeExercise.isTimed);
+    final load = effort.loadKg;
+    if (load != null && load > 0) {
+      _lastLoadByExercise[activeExercise.exerciseId] = load;
+      unawaited(saveLastLiftedWeightKg(activeExercise.exerciseId, load));
+    }
     final setLoad = calculateMuscleLoad(exercise: mliExercise, set: setEntry);
     final setCompartmentLoad = calculateCompartmentLoad(
       exercise: mliExercise,
@@ -452,6 +333,7 @@ class _CustomProgramDaySessionScreenState
       _actualRirs[index][setIndex] = effort.rir;
       _actualExtraWeights[index][setIndex] = effort.extraWeightKg;
       _actualBodyWeights[index][setIndex] = effort.bodyWeightKg;
+      _actualLoads[index][setIndex] = effort.loadKg;
       _lastBodyWeightKg = effort.bodyWeightKg;
       _lastSetLoadByMuscle = setLoad;
       _lastSetCompartmentLoad = setCompartmentLoad;
@@ -1102,7 +984,8 @@ class _WorkoutLoadCard extends StatelessWidget {
     return _LoadList(
       title: 'Kas yük sonucu',
       loads: loads,
-      valueLabel: (e) => _withStatus('${e.value.round()}', feedbackForLoad(e.key)),
+      valueLabel: (e) =>
+          _withStatus('${e.value.round()}', feedbackForLoad(e.key)),
     );
   }
 }
@@ -1124,16 +1007,4 @@ class _LastSetLoadCard extends StatelessWidget {
           _withStatus('+${e.value.round()}', indicatorForLoad(e.key)),
     );
   }
-}
-
-class _SetEffortResult {
-  const _SetEffortResult({
-    required this.rir,
-    required this.extraWeightKg,
-    required this.bodyWeightKg,
-  });
-
-  final int rir;
-  final double extraWeightKg;
-  final double bodyWeightKg;
 }

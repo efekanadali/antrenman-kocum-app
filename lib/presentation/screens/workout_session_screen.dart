@@ -5,7 +5,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:calisthenics_app/core/utils/enum_label.dart';
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
 import 'package:calisthenics_app/domain/enums/exercise_level.dart';
@@ -18,6 +17,7 @@ import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
   const WorkoutSessionScreen({super.key, required this.exercise});
@@ -42,6 +42,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   late int _totalSets;
   int _completedSets = 0;
   double _lastBodyWeightKg = _defaultBodyWeightKg;
+  double _profileBodyWeightKg = _defaultBodyWeightKg;
+  double? _lastLoadKg;
   final List<mli.WorkoutSet> _recordedSets = <mli.WorkoutSet>[];
 
   bool get _isTimed => isTimedExercise(
@@ -59,11 +61,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   Future<void> _loadBodyWeight() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final savedWeight = prefs.getDouble('profile_weight_kg');
-      if (savedWeight != null && savedWeight > 0 && mounted) {
+      final savedWeight = await loadProfileBodyWeightKg();
+      if (savedWeight != null && mounted) {
         setState(() {
           _lastBodyWeightKg = savedWeight;
+          _profileBodyWeightKg = savedWeight;
         });
       }
     } catch (_) {
@@ -196,179 +198,36 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     });
   }
 
-  Future<_SingleSetEffortResult?> _askSetEffort({
+  /// MLI hesaplamasında kullanılan biyomekanik model (α_BW, Lf, kompartıman).
+  late final mli.Exercise _mliExercise =
+      ExerciseMliResolver(catalog: <Exercise>[widget.exercise]).build(
+        CustomProgramExercise(
+          exerciseId: widget.exercise.id,
+          exerciseName: widget.exercise.name,
+          sets: _totalSets,
+          value: _targetValueForLevel(widget.exercise.level),
+          isTimed: _isTimed,
+        ),
+        detail: widget.exercise,
+      );
+
+  Future<SetEffortResult?> _askSetEffort({
     required bool isTimed,
     required int defaultTargetValue,
   }) async {
-    var valueText = defaultTargetValue.toString();
-    var extraWeightText = '0';
-    var bodyWeightText = _lastBodyWeightKg.toStringAsFixed(1);
-
-    return showModalBottomSheet<_SingleSetEffortResult>(
-      isScrollControlled: true,
+    final initialLoad =
+        _lastLoadKg ?? await loadLastLiftedWeightKg(widget.exercise.id);
+    if (!mounted) return null;
+    return showSetEffortSheet(
       context: context,
-      backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.0)),
-        side: BorderSide(color: AppColors.border, width: 1.0),
-      ),
-      builder: (context) {
-        var tempRir = _defaultRir;
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding:
-                  const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 20.0) +
-                  EdgeInsets.only(
-                    bottom: MediaQuery.viewInsetsOf(context).bottom,
-                  ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    isTimed
-                        ? 'Kaç saniye daha durabilirdin? (RIR)'
-                        : 'Kaç tekrar daha çıkarabilirdin? (RIR)',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: AppColors.textHigh,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  Wrap(
-                    spacing: 8.0,
-                    children: List.generate(isTimed ? 11 : 5, (rir) {
-                      final isSelected = tempRir == rir;
-                      return ChoiceChip(
-                        label: Text('$rir'),
-                        selected: isSelected,
-                        onSelected: (_) {
-                          HapticFeedback.selectionClick();
-                          setModalState(() {
-                            tempRir = rir;
-                          });
-                        },
-                        selectedColor: AppColors.iceBlue.withValues(
-                          alpha: 0.22,
-                        ),
-                        backgroundColor: AppColors.surfaceSoft,
-                        checkmarkColor: AppColors.iceBlue,
-                        side: BorderSide(
-                          color: isSelected
-                              ? AppColors.iceBlue
-                              : AppColors.border,
-                        ),
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? AppColors.textHigh
-                              : AppColors.textMid,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 12.0),
-                  TextFormField(
-                    initialValue: valueText,
-                    onChanged: (value) {
-                      valueText = value;
-                    },
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: isTimed
-                          ? 'Tamamlanan süre (saniye)'
-                          : 'Tamamlanan tekrar sayısı',
-                    ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  TextFormField(
-                    initialValue: extraWeightText,
-                    onChanged: (value) {
-                      extraWeightText = value;
-                    },
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Ekstra ağırlık (kg)',
-                      hintText: '0',
-                    ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  TextFormField(
-                    initialValue: bodyWeightText,
-                    onChanged: (value) {
-                      bodyWeightText = value;
-                    },
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Vücut ağırlığı (kg)',
-                    ),
-                  ),
-                  const SizedBox(height: 12.0),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: TextButton.styleFrom(
-                            foregroundColor: AppColors.textMid,
-                          ),
-                          child: const Text('Vazgeç'),
-                        ),
-                      ),
-                      const SizedBox(width: 8.0),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: () {
-                            FocusManager.instance.primaryFocus?.unfocus();
-                            final parsedValue =
-                                int.tryParse(valueText.trim()) ??
-                                defaultTargetValue;
-                            final extraWeight =
-                                double.tryParse(
-                                  extraWeightText.trim().replaceAll(',', '.'),
-                                ) ??
-                                0.0;
-                            final bodyWeight = double.tryParse(
-                              bodyWeightText.trim().replaceAll(',', '.'),
-                            );
-
-                            if (parsedValue <= 0 ||
-                                extraWeight < 0 ||
-                                bodyWeight == null ||
-                                bodyWeight <= 0) {
-                              return;
-                            }
-
-                            Navigator.pop(
-                              context,
-                              _SingleSetEffortResult(
-                                actualValue: parsedValue,
-                                rir: tempRir,
-                                extraWeightKg: extraWeight,
-                                bodyWeightKg: bodyWeight,
-                              ),
-                            );
-                          },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.volcanic,
-                            foregroundColor: AppColors.onAccent,
-                          ),
-                          child: const Text('Kaydet'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      exercise: _mliExercise,
+      isTimed: isTimed,
+      targetValue: defaultTargetValue,
+      valueEditable: true,
+      profileBodyWeightKg: _profileBodyWeightKg,
+      initialBodyWeightKg: _lastBodyWeightKg,
+      initialLoadKg: initialLoad,
+      defaultRir: _defaultRir,
     );
   }
 
@@ -388,20 +247,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     }
 
     HapticFeedback.selectionClick();
-    final setEntry = _isTimed
-        ? mli.WorkoutSet(
-            reps: 0,
-            rir: effort.rir,
-            durationInSeconds: effort.actualValue,
-            extraWeightKg: effort.extraWeightKg,
-            bodyWeightKg: effort.bodyWeightKg,
-          )
-        : mli.WorkoutSet(
-            reps: effort.actualValue,
-            rir: effort.rir,
-            extraWeightKg: effort.extraWeightKg,
-            bodyWeightKg: effort.bodyWeightKg,
-          );
+    final setEntry = effort.toWorkoutSet(isTimed: _isTimed);
+    final load = effort.loadKg;
+    if (load != null && load > 0) {
+      _lastLoadKg = load;
+      unawaited(saveLastLiftedWeightKg(widget.exercise.id, load));
+    }
 
     setState(() {
       _lastBodyWeightKg = effort.bodyWeightKg;
@@ -511,17 +362,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       );
     }
 
-    final resolver = ExerciseMliResolver(catalog: <Exercise>[widget.exercise]);
-    final mliExercise = resolver.build(
-      CustomProgramExercise(
-        exerciseId: widget.exercise.id,
-        exerciseName: widget.exercise.name,
-        sets: _totalSets,
-        value: targetValue,
-        isTimed: _isTimed,
-      ),
-      detail: widget.exercise,
-    );
+    final mliExercise = _mliExercise;
 
     final workoutEntries = effectiveSets.isEmpty
         ? const <mli.ExerciseWorkoutEntry>[]
@@ -888,20 +729,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       ),
     );
   }
-}
-
-class _SingleSetEffortResult {
-  const _SingleSetEffortResult({
-    required this.actualValue,
-    required this.rir,
-    required this.extraWeightKg,
-    required this.bodyWeightKg,
-  });
-
-  final int actualValue;
-  final int rir;
-  final double extraWeightKg;
-  final double bodyWeightKg;
 }
 
 // ---------------------------------------------------------------------------
