@@ -10,6 +10,7 @@ import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/exercise_database.dart';
 import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 import 'package:calisthenics_app/domain/services/program_generator_service.dart';
+import 'package:calisthenics_app/presentation/providers/training_profile_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _catalog = FakeExerciseRepository.catalogExercises;
@@ -20,10 +21,10 @@ UserTrainingProfile _profile({
   TrainingEnvironment env = TrainingEnvironment.gym,
   int days = 3,
   TrainingGoal goal = TrainingGoal.hypertrophy,
-  TrainingRank push = TrainingRank.intermediate,
-  TrainingRank pull = TrainingRank.intermediate,
-  TrainingRank core = TrainingRank.intermediate,
-  TrainingRank? overall,
+  AthleteRank push = AthleteRank.intermediate,
+  AthleteRank pull = AthleteRank.intermediate,
+  AthleteRank core = AthleteRank.intermediate,
+  AthleteRank? overall,
 }) => UserTrainingProfile(
   environment: env,
   daysPerWeek: days,
@@ -42,7 +43,7 @@ Iterable<UserTrainingProfile> _matrix() sync* {
   for (final env in TrainingEnvironment.values) {
     for (final days in kTrainingDaysOptions) {
       for (final goal in TrainingGoal.values) {
-        for (final rank in TrainingRank.values) {
+        for (final rank in AthleteRank.values) {
           yield _profile(
             env: env,
             days: days,
@@ -95,66 +96,76 @@ void main() {
     });
   });
 
-  group('skor eşikleri', () {
-    test('şınav: 0–10 / 11–25 / 26–40 / 41+', () {
-      const cases = {
-        0: TrainingRank.beginner,
-        10: TrainingRank.beginner,
-        11: TrainingRank.intermediate,
-        25: TrainingRank.intermediate,
-        26: TrainingRank.advanced,
-        40: TrainingRank.advanced,
-        41: TrainingRank.elite,
-        80: TrainingRank.elite,
-      };
-      cases.forEach((reps, rank) {
-        expect(ProgramGeneratorService.rankFromPushUps(reps), rank,
-            reason: '$reps şınav');
+  group('skor eşikleri (6 kademe)', () {
+    void check(
+      AthleteRank Function(int) fn,
+      Map<int, AthleteRank> cases,
+      String unit,
+    ) {
+      cases.forEach((v, rank) {
+        expect(fn(v), rank, reason: '$v $unit');
       });
+    }
+
+    test('şınav: 0–8 / 9–16 / 17–25 / 26–34 / 35–44 / 45+', () {
+      check(ProgramGeneratorService.rankFromPushUps, const {
+        0: AthleteRank.rookie,
+        8: AthleteRank.rookie,
+        9: AthleteRank.rising,
+        16: AthleteRank.rising,
+        17: AthleteRank.intermediate,
+        25: AthleteRank.intermediate,
+        26: AthleteRank.proficient,
+        34: AthleteRank.proficient,
+        35: AthleteRank.advanced,
+        44: AthleteRank.advanced,
+        45: AthleteRank.elite,
+        90: AthleteRank.elite,
+      }, 'şınav');
     });
 
-    test('barfiks: 0–2 / 3–10 / 11–18 / 19+', () {
-      const cases = {
-        0: TrainingRank.beginner,
-        2: TrainingRank.beginner,
-        3: TrainingRank.intermediate,
-        10: TrainingRank.intermediate,
-        11: TrainingRank.advanced,
-        18: TrainingRank.advanced,
-        19: TrainingRank.elite,
-      };
-      cases.forEach((reps, rank) {
-        expect(ProgramGeneratorService.rankFromPullUps(reps), rank,
-            reason: '$reps barfiks');
-      });
+    test('barfiks: 0–1 / 2–5 / 6–10 / 11–14 / 15–19 / 20+', () {
+      check(ProgramGeneratorService.rankFromPullUps, const {
+        0: AthleteRank.rookie,
+        1: AthleteRank.rookie,
+        2: AthleteRank.rising,
+        5: AthleteRank.rising,
+        6: AthleteRank.intermediate,
+        10: AthleteRank.intermediate,
+        11: AthleteRank.proficient,
+        14: AthleteRank.proficient,
+        15: AthleteRank.advanced,
+        19: AthleteRank.advanced,
+        20: AthleteRank.elite,
+      }, 'barfiks');
     });
 
-    test('plank: <45 / 45–90 / 91–150 / 151+ sn', () {
-      const cases = {
-        0: TrainingRank.beginner,
-        44: TrainingRank.beginner,
-        45: TrainingRank.intermediate,
-        90: TrainingRank.intermediate,
-        91: TrainingRank.advanced,
-        150: TrainingRank.advanced,
-        151: TrainingRank.elite,
-      };
-      cases.forEach((sec, rank) {
-        expect(ProgramGeneratorService.rankFromPlank(sec), rank,
-            reason: '$sec sn plank');
-      });
+    test('plank: <40 / 40–65 / 66–90 / 91–125 / 126–160 / 161+ sn', () {
+      check(ProgramGeneratorService.rankFromPlank, const {
+        0: AthleteRank.rookie,
+        39: AthleteRank.rookie,
+        40: AthleteRank.rising,
+        65: AthleteRank.rising,
+        66: AthleteRank.intermediate,
+        90: AthleteRank.intermediate,
+        91: AthleteRank.proficient,
+        125: AthleteRank.proficient,
+        126: AthleteRank.advanced,
+        160: AthleteRank.advanced,
+        161: AthleteRank.elite,
+      }, 'sn plank');
     });
 
-    test('genel derece üç skorun ortalamasıdır', () {
+    test('genel rütbe üç skorun ortalamasıdır', () {
       final a = ProgramGeneratorService.assess(
         pushUps: 30,
         pullUps: 0,
-        plankSeconds: 60,
+        plankSeconds: 70,
       );
-      expect(a.push, TrainingRank.advanced);
-      expect(a.pull, TrainingRank.beginner);
-      expect(a.coreLegs, TrainingRank.intermediate);
-      expect(a.overall, TrainingRank.intermediate);
+      expect(a.push, AthleteRank.proficient);
+      expect(a.pull, AthleteRank.rookie);
+      expect(a.coreLegs, AthleteRank.intermediate);
+      expect(a.overall, AthleteRank.intermediate); // (3 + 0 + 2) / 3 ≈ 1.67
       expect(a.weakPatterns, contains(MovementPattern.pull));
       expect(a.weakPatterns, isNot(contains(MovementPattern.push)));
 
@@ -164,7 +175,7 @@ void main() {
           pullUps: 0,
           plankSeconds: 20,
         ).overall,
-        TrainingRank.beginner,
+        AthleteRank.rookie,
       );
       expect(
         ProgramGeneratorService.assess(
@@ -172,16 +183,54 @@ void main() {
           pullUps: 25,
           plankSeconds: 200,
         ).overall,
-        TrainingRank.elite,
+        AthleteRank.elite,
       );
       expect(
         ProgramGeneratorService.assess(
-          pushUps: 50,
-          pullUps: 15,
-          plankSeconds: 100,
+          pushUps: 40,
+          pullUps: 16,
+          plankSeconds: 130,
         ).overall,
-        TrainingRank.advanced,
+        AthleteRank.advanced,
       );
+    });
+
+    test('rütbe → hareket havuzu eşlemesi', () {
+      final pool = ProgramGeneratorService.allowedLevelsFor;
+      const b = ExerciseLevel.beginner;
+      const i = ExerciseLevel.intermediate;
+      expect(pool(AthleteRank.rookie), {b});
+      expect(pool(AthleteRank.rising), {b});
+      expect(pool(AthleteRank.intermediate), {b, i});
+      expect(pool(AthleteRank.proficient), {b, i});
+      expect(pool(AthleteRank.advanced), ExerciseLevel.values.toSet());
+      expect(pool(AthleteRank.elite), ExerciseLevel.values.toSet());
+    });
+
+    test('sıradaki rütbeye ilerleme', () {
+      final p = ProgramGeneratorService.progressToNext(TestMetric.pushUps, 13);
+      expect(p.remaining, 4); // 17'de Orta
+      expect(p.progress, closeTo(0.5, 1e-9)); // 9..17 bandının ortası
+      expect(
+        ProgramGeneratorService.progressToNext(TestMetric.pullUps, 25).progress,
+        1,
+      );
+      final o = ProgramGeneratorService.overallProgress(
+        pushUps: 13,
+        pullUps: 3,
+        plankSeconds: 50,
+      );
+      expect(o.current, AthleteRank.rising);
+      expect(o.next, AthleteRank.intermediate);
+      expect(o.progress, inInclusiveRange(0.0, 1.0));
+      expect(o.focus, isNotNull);
+      final top = ProgramGeneratorService.overallProgress(
+        pushUps: 60,
+        pullUps: 30,
+        plankSeconds: 240,
+      );
+      expect(top.next, isNull);
+      expect(top.progress, 1);
     });
   });
 
@@ -259,10 +308,10 @@ void main() {
       'one_arm_pull_up',
     };
 
-    test('Başlangıç: yalnızca Başlangıç hareketleri; Muscle-up / HSPU / 90° '
-        'Şınav önerilmez', () {
+    test('Çaylak / Gelişen: yalnızca Başlangıç hareketleri; Muscle-up / HSPU '
+        '/ 90° Şınav önerilmez', () {
       for (final profile in _matrix().where(
-        (p) => p.overallRank == TrainingRank.beginner,
+        (p) => p.overallRank.index <= AthleteRank.rising.index,
       )) {
         final ids = _all(_service.generate(profile)).map((e) => e.exerciseId);
         for (final id in ids) {
@@ -277,9 +326,11 @@ void main() {
       }
     });
 
-    test('Orta: Başlangıç + Orta, İleri hareket yok', () {
+    test('Orta / Yetkin: Başlangıç + Orta, İleri hareket yok', () {
       for (final profile in _matrix().where(
-        (p) => p.overallRank == TrainingRank.intermediate,
+        (p) =>
+            p.overallRank == AthleteRank.intermediate ||
+            p.overallRank == AthleteRank.proficient,
       )) {
         for (final e in _service.eligibleExercises(profile)) {
           expect(e.level, isNot(ExerciseLevel.advanced), reason: e.id);
@@ -290,16 +341,16 @@ void main() {
     test('İleri / Elit: tüm katalog açık', () {
       final ids = _service
           .eligibleExercises(_profile(
-            push: TrainingRank.elite,
-            pull: TrainingRank.elite,
-            core: TrainingRank.elite,
+            push: AthleteRank.elite,
+            pull: AthleteRank.elite,
+            core: AthleteRank.elite,
           ))
           .map((e) => e.id)
           .toSet();
       expect(ids, containsAll(eliteMoves));
       expect(ids.length, 80);
       expect(
-        ProgramGeneratorService.allowedLevelsFor(TrainingRank.advanced),
+        ProgramGeneratorService.allowedLevelsFor(AthleteRank.advanced),
         ExerciseLevel.values.toSet(),
       );
     });
@@ -309,9 +360,9 @@ void main() {
         env: TrainingEnvironment.homeBasic,
         days: 3,
         goal: TrainingGoal.strengthSkill,
-        push: TrainingRank.elite,
-        pull: TrainingRank.elite,
-        core: TrainingRank.elite,
+        push: AthleteRank.elite,
+        pull: AthleteRank.elite,
+        core: AthleteRank.elite,
       ));
       final ids = _all(program).map((e) => e.exerciseId).toSet();
       expect(ids.intersection(eliteMoves), isNotEmpty);
@@ -321,23 +372,27 @@ void main() {
   group('split', () {
     test('gün sayısına göre split seçimi', () {
       expect(
-        ProgramGeneratorService.splitFor(2, TrainingRank.advanced),
+        ProgramGeneratorService.splitFor(2, AthleteRank.advanced),
         ProgramSplit.fullBody,
       );
       expect(
-        ProgramGeneratorService.splitFor(3, TrainingRank.beginner),
+        ProgramGeneratorService.splitFor(3, AthleteRank.rookie),
         ProgramSplit.fullBody,
       );
       expect(
-        ProgramGeneratorService.splitFor(3, TrainingRank.intermediate),
+        ProgramGeneratorService.splitFor(3, AthleteRank.rising),
+        ProgramSplit.fullBody,
+      );
+      expect(
+        ProgramGeneratorService.splitFor(3, AthleteRank.intermediate),
         ProgramSplit.pushPullLegs,
       );
       expect(
-        ProgramGeneratorService.splitFor(4, TrainingRank.beginner),
+        ProgramGeneratorService.splitFor(4, AthleteRank.rookie),
         ProgramSplit.upperLower,
       );
       expect(
-        ProgramGeneratorService.splitFor(5, TrainingRank.elite),
+        ProgramGeneratorService.splitFor(5, AthleteRank.elite),
         ProgramSplit.pplUpperLower,
       );
     });
@@ -358,7 +413,7 @@ void main() {
           [for (var i = 1; i <= profile.daysPerWeek; i++) i],
         );
         if (!(profile.daysPerWeek == 3 &&
-            profile.overallRank == TrainingRank.beginner)) {
+            profile.overallRank.index <= AthleteRank.rising.index)) {
           expect(
             program.days.map((d) => d.name),
             expectedNames[profile.daysPerWeek],
@@ -435,7 +490,7 @@ void main() {
     test('süreli hareketler saniye hedefi alır', () {
       final rx = ProgramGeneratorService.prescriptionFor(
         goal: TrainingGoal.generalFitness,
-        rank: TrainingRank.beginner,
+        rank: AthleteRank.rising,
         exerciseLevel: ExerciseLevel.beginner,
         isTimed: true,
       );
@@ -444,20 +499,38 @@ void main() {
     });
   });
 
+  group('elit hacim', () {
+    test('Elit bir kademe alttan daha fazla set ve daha kısa dinlenme alır', () {
+      for (final goal in [TrainingGoal.hypertrophy, TrainingGoal.generalFitness]) {
+        SetPrescription rx(AthleteRank r) => ProgramGeneratorService.prescriptionFor(
+          goal: goal,
+          rank: r,
+          exerciseLevel: ExerciseLevel.intermediate,
+          isTimed: false,
+        );
+        expect(rx(AthleteRank.elite).sets, rx(AthleteRank.advanced).sets + 1);
+        expect(
+          rx(AthleteRank.elite).restSeconds,
+          lessThan(rx(AthleteRank.advanced).restSeconds),
+        );
+      }
+    });
+  });
+
   group('denge önceliği', () {
     test('Çekiş < İtiş ise çekiş hareketi artar ve günün başına gelir', () {
       final balanced = _service.generate(_profile(
         days: 2,
-        push: TrainingRank.advanced,
-        pull: TrainingRank.advanced,
-        core: TrainingRank.advanced,
+        push: AthleteRank.advanced,
+        pull: AthleteRank.advanced,
+        core: AthleteRank.advanced,
       ));
       final weakPull = _service.generate(_profile(
         days: 2,
-        push: TrainingRank.advanced,
-        pull: TrainingRank.beginner,
-        core: TrainingRank.advanced,
-        overall: TrainingRank.advanced,
+        push: AthleteRank.advanced,
+        pull: AthleteRank.rookie,
+        core: AthleteRank.advanced,
+        overall: AthleteRank.advanced,
       ));
       int pullCount(CustomProgramDay d) => d.exercises
           .where(
@@ -479,20 +552,87 @@ void main() {
     test('dengeli profilde zayıf bölge yok', () {
       expect(
         ProgramGeneratorService.weakPatternsOf(
-          TrainingRank.intermediate,
-          TrainingRank.intermediate,
-          TrainingRank.intermediate,
+          AthleteRank.intermediate,
+          AthleteRank.intermediate,
+          AthleteRank.intermediate,
         ),
         isEmpty,
       );
       expect(
         ProgramGeneratorService.weakPatternsOf(
-          TrainingRank.elite,
-          TrainingRank.elite,
-          TrainingRank.beginner,
+          AthleteRank.elite,
+          AthleteRank.elite,
+          AthleteRank.rookie,
         ),
         {MovementPattern.legs, MovementPattern.core},
       );
+    });
+  });
+
+  group('eski 4 kademeli kayıt (geriye uyumluluk)', () {
+    test('eski ad / index değerleri çökmeden 6 kademeye eşlenir', () {
+      expect(athleteRankFromJson('beginner'), AthleteRank.rookie);
+      expect(athleteRankFromJson('intermediate'), AthleteRank.intermediate);
+      expect(athleteRankFromJson('advanced'), AthleteRank.advanced);
+      expect(athleteRankFromJson('elite'), AthleteRank.elite);
+      expect(athleteRankFromJson(0), AthleteRank.rookie);
+      expect(athleteRankFromJson(1), AthleteRank.intermediate);
+      expect(athleteRankFromJson(3), AthleteRank.elite);
+      expect(athleteRankFromJson(99), AthleteRank.rookie);
+      expect(athleteRankFromJson(null), AthleteRank.rookie);
+      expect(athleteRankFromJson('proficient'), AthleteRank.proficient);
+    });
+
+    final legacyJson = <String, dynamic>{
+      'environment': 'gym',
+      'daysPerWeek': 4,
+      'goal': 'hypertrophy',
+      'pushLevel': 'intermediate',
+      'pullLevel': 'beginner',
+      'coreLegsLevel': 'intermediate',
+      'overallRank': 'intermediate',
+      'lastTestedAt': '2026-12-17T10:00:00.000',
+      'pushUpReps': 12,
+      'pullUpReps': 2,
+      'plankSeconds': 70,
+    };
+
+    test('eski kayıt okunur ve eski ölçek olarak işaretlenir', () {
+      final p = UserTrainingProfile.fromJson(legacyJson);
+      expect(p.isLegacyRankScale, isTrue);
+      expect(p.pullLevel, AthleteRank.rookie);
+      expect(p.overallRank, AthleteRank.intermediate);
+    });
+
+    test('test değerleri olan eski kayıt yeni eşiklerle derecelendirilir', () {
+      final migrated = migrateLegacyProfile(
+        UserTrainingProfile.fromJson(legacyJson),
+      );
+      expect(migrated.isLegacyRankScale, isFalse);
+      expect(migrated.pushLevel, AthleteRank.rising); // 12 şınav
+      expect(migrated.pullLevel, AthleteRank.rising); // 2 barfiks
+      expect(migrated.coreLegsLevel, AthleteRank.intermediate); // 70 sn
+      expect(migrated.overallRank, AthleteRank.rising);
+      expect(migrated.environment, TrainingEnvironment.gym);
+      expect(migrated.lastTestedAt, DateTime(2026, 12, 17, 10));
+      expect(migrated.toJson()['rankScale'], kAthleteRankScale);
+    });
+
+    test('elle seçilmiş eski kayıt ad eşlemesini korur', () {
+      final json = Map<String, dynamic>.from(legacyJson)
+        ..remove('pushUpReps')
+        ..remove('pullUpReps')
+        ..remove('plankSeconds')
+        ..['overallRank'] = 'beginner';
+      final migrated = migrateLegacyProfile(UserTrainingProfile.fromJson(json));
+      expect(migrated.overallRank, AthleteRank.rookie);
+      expect(migrated.isLegacyRankScale, isFalse);
+      expect(migrated.hasSelfSelectedLevel, isTrue);
+    });
+
+    test('güncel kayıt olduğu gibi kalır', () {
+      final current = _profile();
+      expect(identical(migrateLegacyProfile(current), current), isTrue);
     });
   });
 
@@ -502,10 +642,10 @@ void main() {
         environment: TrainingEnvironment.homeBasic,
         daysPerWeek: 4,
         goal: TrainingGoal.strengthSkill,
-        pushLevel: TrainingRank.advanced,
-        pullLevel: TrainingRank.intermediate,
-        coreLegsLevel: TrainingRank.elite,
-        overallRank: TrainingRank.advanced,
+        pushLevel: AthleteRank.advanced,
+        pullLevel: AthleteRank.intermediate,
+        coreLegsLevel: AthleteRank.elite,
+        overallRank: AthleteRank.advanced,
         lastTestedAt: DateTime(2026, 12, 17, 10, 30),
         pushUpReps: 30,
         pullUpReps: 8,
@@ -525,7 +665,7 @@ void main() {
       expect(restored.environment, TrainingEnvironment.homeNoEquipment);
       expect(restored.daysPerWeek, 5);
       expect(restored.goal, TrainingGoal.generalFitness);
-      expect(restored.overallRank, TrainingRank.beginner);
+      expect(restored.overallRank, AthleteRank.rookie);
       expect(restored.lastTestedAt, isNull);
       expect(restored.hasSelfSelectedLevel, isTrue);
     });

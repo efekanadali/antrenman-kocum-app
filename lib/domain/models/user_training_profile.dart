@@ -27,8 +27,51 @@ enum TrainingGoal {
   generalFitness,
 }
 
-/// Bölgesel ve genel derece.
-enum TrainingRank { beginner, intermediate, advanced, elite }
+/// 6 kademeli sporcu rütbesi (bölgesel ve genel). Sıra anlamlıdır: index
+/// arttıkça rütbe yükselir. Hareketlerin kendi 3 seviyeli zorluk etiketine
+/// ([ExerciseLevel]) dokunmaz; havuz eşlemesi program oluşturucudadır.
+enum AthleteRank {
+  /// Çaylak (Bronz).
+  rookie,
+
+  /// Gelişen (Gümüş).
+  rising,
+
+  /// Orta (Zümrüt).
+  intermediate,
+
+  /// Yetkin (Safir).
+  proficient,
+
+  /// İleri (Ametist).
+  advanced,
+
+  /// Elit (Altın).
+  elite,
+}
+
+/// Eski 4 kademeli kayıtlardaki (`beginner/intermediate/advanced/elite`)
+/// rütbe adlarını ve index'lerini 6 kademeye çevirir; tanınmayan değer
+/// Çaylak'a düşer.
+AthleteRank athleteRankFromJson(Object? raw) {
+  if (raw is String) {
+    for (final rank in AthleteRank.values) {
+      if (rank.name == raw) return rank;
+    }
+    if (raw == 'beginner') return AthleteRank.rookie;
+  }
+  if (raw is num) {
+    const legacy = [
+      AthleteRank.rookie,
+      AthleteRank.intermediate,
+      AthleteRank.advanced,
+      AthleteRank.elite,
+    ];
+    final i = raw.toInt();
+    if (i >= 0 && i < legacy.length) return legacy[i];
+  }
+  return AthleteRank.rookie;
+}
 
 extension TrainingEnvironmentLabel on TrainingEnvironment {
   String get label => switch (this) {
@@ -59,14 +102,24 @@ extension TrainingGoalLabel on TrainingGoal {
   };
 }
 
-extension TrainingRankLabel on TrainingRank {
+extension AthleteRankLabel on AthleteRank {
   String get label => switch (this) {
-    TrainingRank.beginner => 'Başlangıç',
-    TrainingRank.intermediate => 'Orta',
-    TrainingRank.advanced => 'İleri',
-    TrainingRank.elite => 'Elit',
+    AthleteRank.rookie => 'Çaylak',
+    AthleteRank.rising => 'Gelişen',
+    AthleteRank.intermediate => 'Orta',
+    AthleteRank.proficient => 'Yetkin',
+    AthleteRank.advanced => 'İleri',
+    AthleteRank.elite => 'Elit',
   };
+
+  /// Bir üst rütbe; Elit'te `null`.
+  AthleteRank? get next => index + 1 < AthleteRank.values.length
+      ? AthleteRank.values[index + 1]
+      : null;
 }
+
+/// Güncel rütbe ölçeği (kademe sayısı). Eski kayıtlarda alan yoktur (4).
+const int kAthleteRankScale = 6;
 
 /// Desteklenen haftalık antrenman günü sayıları.
 const List<int> kTrainingDaysOptions = [2, 3, 4, 5];
@@ -94,6 +147,7 @@ class UserTrainingProfile {
     this.pushUpReps,
     this.pullUpReps,
     this.plankSeconds,
+    this.rankScale = kAthleteRankScale,
   }) : assert(daysPerWeek >= 2 && daysPerWeek <= 5);
 
   final TrainingEnvironment environment;
@@ -101,10 +155,10 @@ class UserTrainingProfile {
   /// 2 | 3 | 4 | 5
   final int daysPerWeek;
   final TrainingGoal goal;
-  final TrainingRank pushLevel;
-  final TrainingRank pullLevel;
-  final TrainingRank coreLegsLevel;
-  final TrainingRank overallRank;
+  final AthleteRank pushLevel;
+  final AthleteRank pullLevel;
+  final AthleteRank coreLegsLevel;
+  final AthleteRank overallRank;
   final DateTime? lastTestedAt;
 
   /// Mini test girdileri ("Testi Yenile"de ön doldurma için). Seviye elle
@@ -112,6 +166,12 @@ class UserTrainingProfile {
   final int? pushUpReps;
   final int? pullUpReps;
   final int? plankSeconds;
+
+  /// Kaydın yazıldığı rütbe ölçeği; [kAthleteRankScale]'den küçükse eski
+  /// 4 kademeli kayıttır ve test değerleri varsa yeniden derecelendirilir.
+  final int rankScale;
+
+  bool get isLegacyRankScale => rankScale < kAthleteRankScale;
 
   /// Seviye mini testle değil "Seviyemi kendim seçeyim" ile mi belirlendi?
   bool get hasSelfSelectedLevel =>
@@ -121,10 +181,10 @@ class UserTrainingProfile {
     TrainingEnvironment? environment,
     int? daysPerWeek,
     TrainingGoal? goal,
-    TrainingRank? pushLevel,
-    TrainingRank? pullLevel,
-    TrainingRank? coreLegsLevel,
-    TrainingRank? overallRank,
+    AthleteRank? pushLevel,
+    AthleteRank? pullLevel,
+    AthleteRank? coreLegsLevel,
+    AthleteRank? overallRank,
     DateTime? lastTestedAt,
   }) {
     return UserTrainingProfile(
@@ -139,6 +199,7 @@ class UserTrainingProfile {
       pushUpReps: pushUpReps,
       pullUpReps: pullUpReps,
       plankSeconds: plankSeconds,
+      rankScale: rankScale,
     );
   }
 
@@ -154,6 +215,7 @@ class UserTrainingProfile {
     if (pushUpReps != null) 'pushUpReps': pushUpReps,
     if (pullUpReps != null) 'pullUpReps': pullUpReps,
     if (plankSeconds != null) 'plankSeconds': plankSeconds,
+    'rankScale': rankScale,
   };
 
   /// Eksik / bozuk alanları güvenli varsayılanlara düşürür.
@@ -172,30 +234,15 @@ class UserTrainingProfile {
         json['goal'],
         TrainingGoal.generalFitness,
       ),
-      pushLevel: _enumByName(
-        TrainingRank.values,
-        json['pushLevel'],
-        TrainingRank.beginner,
-      ),
-      pullLevel: _enumByName(
-        TrainingRank.values,
-        json['pullLevel'],
-        TrainingRank.beginner,
-      ),
-      coreLegsLevel: _enumByName(
-        TrainingRank.values,
-        json['coreLegsLevel'],
-        TrainingRank.beginner,
-      ),
-      overallRank: _enumByName(
-        TrainingRank.values,
-        json['overallRank'],
-        TrainingRank.beginner,
-      ),
+      pushLevel: athleteRankFromJson(json['pushLevel']),
+      pullLevel: athleteRankFromJson(json['pullLevel']),
+      coreLegsLevel: athleteRankFromJson(json['coreLegsLevel']),
+      overallRank: athleteRankFromJson(json['overallRank']),
       lastTestedAt: rawTested is String ? DateTime.tryParse(rawTested) : null,
       pushUpReps: _intOrNull(json['pushUpReps']),
       pullUpReps: _intOrNull(json['pullUpReps']),
       plankSeconds: _intOrNull(json['plankSeconds']),
+      rankScale: _intOrNull(json['rankScale']) ?? 4,
     );
   }
 }

@@ -65,6 +65,43 @@ class SetPrescription {
   final int restSeconds;
 }
 
+/// Mini testteki üç ölçüm.
+enum TestMetric { pushUps, pullUps, plankSeconds }
+
+/// Bir sonraki rütbeye ilerleme.
+class RankProgress {
+  const RankProgress({required this.progress, required this.remaining});
+
+  /// Mevcut rütbe bandı içindeki konum (0–1); Elit'te 1.
+  final double progress;
+
+  /// Bir üst rütbe için eksik tekrar / saniye; Elit'te 0.
+  final int remaining;
+}
+
+/// Genel rütbede bir üst kademeye ilerleme özeti.
+class OverallRankProgress {
+  const OverallRankProgress({
+    required this.current,
+    required this.next,
+    required this.progress,
+    this.focus,
+    this.focusRemaining = 0,
+  });
+
+  final AthleteRank current;
+
+  /// Elit'te `null`.
+  final AthleteRank? next;
+
+  /// 0–1; Elit'te 1.
+  final double progress;
+
+  /// Geliştirilmesi en çok kazandıracak ölçüm ve bir üst bandı için eksik.
+  final TestMetric? focus;
+  final int focusRemaining;
+}
+
 /// Mini test sonucu (bölgesel ve genel derece).
 class LevelAssessment {
   const LevelAssessment({
@@ -74,10 +111,10 @@ class LevelAssessment {
     required this.overall,
   });
 
-  final TrainingRank push;
-  final TrainingRank pull;
-  final TrainingRank coreLegs;
-  final TrainingRank overall;
+  final AthleteRank push;
+  final AthleteRank pull;
+  final AthleteRank coreLegs;
+  final AthleteRank overall;
 
   /// En güçlü bölgenin gerisinde kalan örüntüler (denge önceliği).
   Set<MovementPattern> get weakPatterns =>
@@ -95,39 +132,131 @@ class ProgramGeneratorService {
 
   // ── Skorlama ──────────────────────────────────────────────────────────────
 
-  /// Şınav (tek sette nizami tekrar): 0–10 / 11–25 / 26–40 / 41+.
-  static TrainingRank rankFromPushUps(int reps) {
-    if (reps <= 10) return TrainingRank.beginner;
-    if (reps <= 25) return TrainingRank.intermediate;
-    if (reps <= 40) return TrainingRank.advanced;
-    return TrainingRank.elite;
+  /// Şınav (tek sette nizami tekrar): Çaylak 0–8, Gelişen 9–16, Orta 17–25,
+  /// Yetkin 26–34, İleri 35–44, Elit 45+.
+  static AthleteRank rankFromPushUps(int reps) {
+    if (reps <= 8) return AthleteRank.rookie;
+    if (reps <= 16) return AthleteRank.rising;
+    if (reps <= 25) return AthleteRank.intermediate;
+    if (reps <= 34) return AthleteRank.proficient;
+    if (reps <= 44) return AthleteRank.advanced;
+    return AthleteRank.elite;
   }
 
-  /// Barfiks (tek sette nizami tekrar): 0–2 / 3–10 / 11–18 / 19+.
-  static TrainingRank rankFromPullUps(int reps) {
-    if (reps <= 2) return TrainingRank.beginner;
-    if (reps <= 10) return TrainingRank.intermediate;
-    if (reps <= 18) return TrainingRank.advanced;
-    return TrainingRank.elite;
+  /// Barfiks (tek sette nizami tekrar): Çaylak 0–1, Gelişen 2–5, Orta 6–10,
+  /// Yetkin 11–14, İleri 15–19, Elit 20+.
+  static AthleteRank rankFromPullUps(int reps) {
+    if (reps <= 1) return AthleteRank.rookie;
+    if (reps <= 5) return AthleteRank.rising;
+    if (reps <= 10) return AthleteRank.intermediate;
+    if (reps <= 14) return AthleteRank.proficient;
+    if (reps <= 19) return AthleteRank.advanced;
+    return AthleteRank.elite;
   }
 
-  /// Plank (saniye): < 45 / 45–90 / 91–150 / 151+.
-  static TrainingRank rankFromPlank(int seconds) {
-    if (seconds < 45) return TrainingRank.beginner;
-    if (seconds <= 90) return TrainingRank.intermediate;
-    if (seconds <= 150) return TrainingRank.advanced;
-    return TrainingRank.elite;
+  /// Plank (saniye): Çaylak < 40, Gelişen 40–65, Orta 66–90, Yetkin 91–125,
+  /// İleri 126–160, Elit 161+.
+  static AthleteRank rankFromPlank(int seconds) {
+    if (seconds < 40) return AthleteRank.rookie;
+    if (seconds <= 65) return AthleteRank.rising;
+    if (seconds <= 90) return AthleteRank.intermediate;
+    if (seconds <= 125) return AthleteRank.proficient;
+    if (seconds <= 160) return AthleteRank.advanced;
+    return AthleteRank.elite;
+  }
+
+  /// Bir sonraki rütbeye kalan ilerleme (0–1) ve eksik miktar; Elit'te
+  /// `progress == 1`. [value] testteki ham değerdir.
+  static RankProgress progressToNext(TestMetric metric, int value) {
+    final bounds = switch (metric) {
+      TestMetric.pushUps => const [0, 9, 17, 26, 35, 45],
+      TestMetric.pullUps => const [0, 2, 6, 11, 15, 20],
+      TestMetric.plankSeconds => const [0, 40, 66, 91, 126, 161],
+    };
+    var i = bounds.length - 1;
+    while (i > 0 && value < bounds[i]) {
+      i--;
+    }
+    if (i == bounds.length - 1) {
+      return const RankProgress(progress: 1, remaining: 0);
+    }
+    final lo = bounds[i];
+    final hi = bounds[i + 1];
+    return RankProgress(
+      progress: ((value - lo) / (hi - lo)).clamp(0.0, 1.0),
+      remaining: hi - value,
+    );
+  }
+
+  static AthleteRank rankFor(TestMetric metric, int value) => switch (metric) {
+    TestMetric.pushUps => rankFromPushUps(value),
+    TestMetric.pullUps => rankFromPullUps(value),
+    TestMetric.plankSeconds => rankFromPlank(value),
+  };
+
+  /// Genel rütbede bir üst kademeye ilerleme. Her ölçüm sürekli bir puana
+  /// çevrilir (`rütbe index'i + bant içi ilerleme`); genel rütbe bu
+  /// puanların ortalaması yarım kademeyi geçince yükselir.
+  static OverallRankProgress overallProgress({
+    required int pushUps,
+    required int pullUps,
+    required int plankSeconds,
+  }) {
+    final values = {
+      TestMetric.pushUps: pushUps,
+      TestMetric.pullUps: pullUps,
+      TestMetric.plankSeconds: plankSeconds,
+    };
+    final ranks = {
+      for (final e in values.entries) e.key: rankFor(e.key, e.value),
+    };
+    final current = overallRankOf(
+      ranks[TestMetric.pushUps]!,
+      ranks[TestMetric.pullUps]!,
+      ranks[TestMetric.plankSeconds]!,
+    );
+    final next = current.index + 1 < AthleteRank.values.length
+        ? AthleteRank.values[current.index + 1]
+        : null;
+    if (next == null) {
+      return OverallRankProgress(current: current, next: null, progress: 1);
+    }
+    final scores = [
+      for (final e in values.entries)
+        ranks[e.key]!.index + progressToNext(e.key, e.value).progress,
+    ];
+    final mean = scores.reduce((a, b) => a + b) / scores.length;
+    final lower = current.index == 0 ? 0.0 : current.index - 0.5;
+    final upper = current.index + 0.5;
+    // En zayıf ölçüm: en düşük puan → sıradaki rütbeye en hızlı yol.
+    var focus = TestMetric.pushUps;
+    var focusScore = double.infinity;
+    for (final e in values.entries) {
+      final score =
+          ranks[e.key]!.index + progressToNext(e.key, e.value).progress;
+      if (score < focusScore) {
+        focus = e.key;
+        focusScore = score;
+      }
+    }
+    return OverallRankProgress(
+      current: current,
+      next: next,
+      progress: ((mean - lower) / (upper - lower)).clamp(0.0, 1.0),
+      focus: focus,
+      focusRemaining: progressToNext(focus, values[focus]!).remaining,
+    );
   }
 
   /// Üç bölgesel derecenin ortalaması (yarım değer yukarı yuvarlanır).
-  static TrainingRank overallRankOf(
-    TrainingRank push,
-    TrainingRank pull,
-    TrainingRank coreLegs,
+  static AthleteRank overallRankOf(
+    AthleteRank push,
+    AthleteRank pull,
+    AthleteRank coreLegs,
   ) {
     final mean = (push.index + pull.index + coreLegs.index) / 3;
-    final index = mean.round().clamp(0, TrainingRank.values.length - 1);
-    return TrainingRank.values[index];
+    final index = mean.round().clamp(0, AthleteRank.values.length - 1);
+    return AthleteRank.values[index];
   }
 
   static LevelAssessment assess({
@@ -149,9 +278,9 @@ class ProgramGeneratorService {
   /// En güçlü bölgeden düşük kalan örüntüler. Core/Bacak zayıfsa hem bacak
   /// hem core günlerine denge hareketi eklenir.
   static Set<MovementPattern> weakPatternsOf(
-    TrainingRank push,
-    TrainingRank pull,
-    TrainingRank coreLegs,
+    AthleteRank push,
+    AthleteRank pull,
+    AthleteRank coreLegs,
   ) {
     final best = [push, pull, coreLegs]
         .map((r) => r.index)
@@ -171,16 +300,17 @@ class ProgramGeneratorService {
     return tag != null && equipmentFor(env).contains(tag.equipment);
   }
 
-  /// Seviye süzgeci: Başlangıç → yalnızca Başlangıç, Orta → Başlangıç + Orta,
-  /// İleri / Elit → tümü.
-  static Set<ExerciseLevel> allowedLevelsFor(TrainingRank rank) =>
+  /// Seviye süzgeci (rütbe → hareket havuzu): Çaylak / Gelişen → yalnızca
+  /// Başlangıç, Orta / Yetkin → Başlangıç + Orta, İleri / Elit → tümü.
+  static Set<ExerciseLevel> allowedLevelsFor(AthleteRank rank) =>
       switch (rank) {
-        TrainingRank.beginner => const {ExerciseLevel.beginner},
-        TrainingRank.intermediate => const {
+        AthleteRank.rookie ||
+        AthleteRank.rising => const {ExerciseLevel.beginner},
+        AthleteRank.intermediate || AthleteRank.proficient => const {
           ExerciseLevel.beginner,
           ExerciseLevel.intermediate,
         },
-        TrainingRank.advanced || TrainingRank.elite => ExerciseLevel.values
+        AthleteRank.advanced || AthleteRank.elite => ExerciseLevel.values
             .toSet(),
       };
 
@@ -197,10 +327,10 @@ class ProgramGeneratorService {
 
   // ── Split ─────────────────────────────────────────────────────────────────
 
-  static ProgramSplit splitFor(int daysPerWeek, TrainingRank overall) {
+  static ProgramSplit splitFor(int daysPerWeek, AthleteRank overall) {
     if (daysPerWeek <= 2) return ProgramSplit.fullBody;
     if (daysPerWeek == 3) {
-      return overall == TrainingRank.beginner
+      return overall.index <= AthleteRank.rising.index
           ? ProgramSplit.fullBody
           : ProgramSplit.pushPullLegs;
     }
@@ -260,18 +390,23 @@ class ProgramGeneratorService {
   /// dinlenme, Kas Gelişimi 8–12, Genel Fitlik 12–15.
   static SetPrescription prescriptionFor({
     required TrainingGoal goal,
-    required TrainingRank rank,
+    required AthleteRank rank,
     required ExerciseLevel exerciseLevel,
     required bool isTimed,
     bool isAccessory = false,
   }) {
     final holdScale = switch (rank) {
-      TrainingRank.beginner => 0.75,
-      TrainingRank.intermediate => 1.0,
-      TrainingRank.advanced => 1.25,
-      TrainingRank.elite => 1.5,
+      AthleteRank.rookie => 0.6,
+      AthleteRank.rising => 0.75,
+      AthleteRank.intermediate => 1.0,
+      AthleteRank.proficient => 1.15,
+      AthleteRank.advanced => 1.3,
+      AthleteRank.elite => 1.5,
     };
-    final strong = rank.index >= TrainingRank.advanced.index;
+    final strong = rank.index >= AthleteRank.advanced.index;
+    // Elit: yüksek hacim / yoğunluk (+1 set, daha kısa dinlenme).
+    final elite = rank == AthleteRank.elite;
+    final novice = rank.index <= AthleteRank.rising.index;
     switch (goal) {
       case TrainingGoal.strengthSkill:
         // Aksesuar hareketler kuvvet gününde orta tekrarla tamamlanır.
@@ -287,11 +422,11 @@ class ProgramGeneratorService {
                   ExerciseLevel.intermediate => 5,
                   ExerciseLevel.advanced => 4,
                 },
-          restSeconds: 180,
+          restSeconds: elite ? 150 : 180,
         );
       case TrainingGoal.hypertrophy:
         return SetPrescription(
-          sets: rank == TrainingRank.beginner ? 3 : 4,
+          sets: novice ? 3 : (elite ? 5 : 4),
           value: isTimed
               ? _round5(30 * holdScale)
               : switch (exerciseLevel) {
@@ -299,15 +434,15 @@ class ProgramGeneratorService {
                   ExerciseLevel.intermediate => 10,
                   ExerciseLevel.advanced => 8,
                 },
-          restSeconds: 90,
+          restSeconds: elite ? 75 : 90,
         );
       case TrainingGoal.generalFitness:
         return SetPrescription(
-          sets: 3,
+          sets: elite ? 4 : 3,
           value: isTimed
               ? _round5(40 * holdScale)
               : (exerciseLevel == ExerciseLevel.beginner ? 15 : 12),
-          restSeconds: 60,
+          restSeconds: elite ? 45 : 60,
         );
     }
   }
@@ -316,14 +451,16 @@ class ProgramGeneratorService {
 
   /// Bölgesel dereceye uygun hedef kaldıraç (Lf) — güçlü bölge zor
   /// varyasyonlara, zayıf bölge kolay varyasyonlara yönlenir.
-  static double _targetLeverage(TrainingRank rank) => switch (rank) {
-    TrainingRank.beginner => 0.6,
-    TrainingRank.intermediate => 0.9,
-    TrainingRank.advanced => 1.15,
-    TrainingRank.elite => 1.35,
+  static double _targetLeverage(AthleteRank rank) => switch (rank) {
+    AthleteRank.rookie => 0.55,
+    AthleteRank.rising => 0.7,
+    AthleteRank.intermediate => 0.9,
+    AthleteRank.proficient => 1.05,
+    AthleteRank.advanced => 1.2,
+    AthleteRank.elite => 1.4,
   };
 
-  static TrainingRank _rankFor(
+  static AthleteRank _rankFor(
     MovementPattern pattern,
     UserTrainingProfile profile,
   ) => switch (pattern) {

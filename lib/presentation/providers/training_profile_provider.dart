@@ -30,7 +30,15 @@ class TrainingProfileNotifier extends Notifier<UserTrainingProfile?> {
       if (raw == null || _userChanged) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
-      state = UserTrainingProfile.fromJson(decoded);
+      final restored = UserTrainingProfile.fromJson(decoded);
+      final migrated = migrateLegacyProfile(restored);
+      state = migrated;
+      if (!identical(migrated, restored)) {
+        await prefs.setString(
+          kTrainingProfileStorageKey,
+          jsonEncode(migrated.toJson()),
+        );
+      }
     } catch (_) {
       // Bozuk kayıt: profil yokmuş gibi devam edilir.
     }
@@ -49,6 +57,46 @@ class TrainingProfileNotifier extends Notifier<UserTrainingProfile?> {
       // Yazma hatası: profil bu oturum için bellekte kalır.
     }
   }
+}
+
+/// Eski 4 kademeli kaydı 6 kademeye taşır: test değerleri varsa rütbeler
+/// yeni eşiklerle yeniden hesaplanır, yoksa ad eşlemesi
+/// ([athleteRankFromJson]) korunur. Güncel kayıt olduğu gibi döner.
+UserTrainingProfile migrateLegacyProfile(UserTrainingProfile profile) {
+  if (!profile.isLegacyRankScale) return profile;
+  final push = profile.pushUpReps;
+  final pull = profile.pullUpReps;
+  final plank = profile.plankSeconds;
+  if (push != null && pull != null && plank != null) {
+    final a = ProgramGeneratorService.assess(
+      pushUps: push,
+      pullUps: pull,
+      plankSeconds: plank,
+    );
+    return UserTrainingProfile(
+      environment: profile.environment,
+      daysPerWeek: profile.daysPerWeek,
+      goal: profile.goal,
+      pushLevel: a.push,
+      pullLevel: a.pull,
+      coreLegsLevel: a.coreLegs,
+      overallRank: a.overall,
+      lastTestedAt: profile.lastTestedAt,
+      pushUpReps: push,
+      pullUpReps: pull,
+      plankSeconds: plank,
+    );
+  }
+  return UserTrainingProfile(
+    environment: profile.environment,
+    daysPerWeek: profile.daysPerWeek,
+    goal: profile.goal,
+    pushLevel: profile.pushLevel,
+    pullLevel: profile.pullLevel,
+    coreLegsLevel: profile.coreLegsLevel,
+    overallRank: profile.overallRank,
+    lastTestedAt: profile.lastTestedAt,
+  );
 }
 
 final trainingProfileProvider =

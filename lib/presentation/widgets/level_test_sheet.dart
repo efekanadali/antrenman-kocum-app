@@ -17,14 +17,6 @@ import 'package:calisthenics_app/presentation/providers/training_profile_provide
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
-/// Derece rozetinin ikon kutucuğu rengi (marka vurgusu).
-Color trainingRankColor(TrainingRank rank) => switch (rank) {
-  TrainingRank.beginner => AppColors.brandTeal,
-  TrainingRank.intermediate => AppColors.brandCobalt,
-  TrainingRank.advanced => AppColors.brandIndigo,
-  TrainingRank.elite => AppColors.brandAmber,
-};
-
 /// Seviye testini açar. [initialEnvironment] verilirse ortam o seçimle
 /// başlar (ör. Hazır Rutinler kartları). Program kaydedildiyse `true` döner
 /// ve kısa bir bilgi mesajı gösterilir.
@@ -71,7 +63,7 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
   int _pullUps = 2;
   int _plankSeconds = 45;
   bool _selfSelect = false;
-  TrainingRank _selfRank = TrainingRank.beginner;
+  AthleteRank _selfRank = AthleteRank.rookie;
 
   UserTrainingProfile? _resultProfile;
   CustomProgram? _resultProgram;
@@ -285,21 +277,29 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
         ),
       ),
       if (_selfSelect) ...[
-        Row(
-          children: [
-            for (final rank in TrainingRank.values) ...[
-              if (rank.index > 0) const SizedBox(width: 6),
-              Expanded(
-                child: _Pill(
-                  key: ValueKey('level-rank-${rank.name}'),
-                  label: rank.label,
-                  selected: _selfRank == rank,
-                  onTap: () => setState(() => _selfRank = rank),
+        // 6 rütbe: 3 + 3 iki satır (dar ekranda kesilmeden).
+        for (final row in const [
+          [AthleteRank.rookie, AthleteRank.rising, AthleteRank.intermediate],
+          [AthleteRank.proficient, AthleteRank.advanced, AthleteRank.elite],
+        ]) ...[
+          if (row.first != AthleteRank.rookie) const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final rank in row) ...[
+                if (rank != row.first) const SizedBox(width: 6),
+                Expanded(
+                  child: _Pill(
+                    key: ValueKey('level-rank-${rank.name}'),
+                    label: rank.label,
+                    leading: RankBadge(rank: rank, size: 18),
+                    selected: _selfRank == rank,
+                    onTap: () => setState(() => _selfRank = rank),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
         const SizedBox(height: AppSpace.sm),
         Text(
           'İtiş, çekiş ve core için aynı seviye kullanılır.',
@@ -367,7 +367,7 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
     return [
       Text('Sonucun', style: AppText.pageTitle.copyWith(fontSize: 28)),
       const SizedBox(height: AppSpace.lg),
-      TrainingRankSummary(
+      AthleteRankSummary(
         key: const ValueKey('level-result-card'),
         profile: profile,
       ),
@@ -441,8 +441,8 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
 }
 
 /// Derece rozeti + İtiş / Çekiş / Core özeti (sonuç kartı ve Profil kartı).
-class TrainingRankSummary extends StatelessWidget {
-  const TrainingRankSummary({
+class AthleteRankSummary extends StatelessWidget {
+  const AthleteRankSummary({
     super.key,
     required this.profile,
     this.showBorder = true,
@@ -465,24 +465,30 @@ class TrainingRankSummary extends StatelessWidget {
         children: [
           Row(
             children: [
-              TintedIconBox(
-                icon: Icons.military_tech_outlined,
-                color: trainingRankColor(rank),
-                size: 44,
-                iconSize: 20,
-                radius: 12,
+              RankBadge(
+                key: const ValueKey('training-rank-badge'),
+                rank: rank,
+                size: 84,
               ),
-              const SizedBox(width: AppSpace.md),
+              const SizedBox(width: AppSpace.lg),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(trUpper('Genel derece'), style: AppText.sectionLabel),
+                    Text(trUpper('Sporcu rütbesi'), style: AppText.sectionLabel),
                     const SizedBox(height: 2),
                     Text(
                       rank.label,
                       key: const ValueKey('training-rank-label'),
-                      style: AppText.metricL,
+                      style: AppText.metricL.copyWith(
+                        color: athleteRankColor(rank),
+                      ),
+                    ),
+                    Text(
+                      '${rank.index + 1}. kademe / ${AthleteRank.values.length}',
+                      style: AppText.caption.copyWith(
+                        fontFeatures: AppText.tabular,
+                      ),
                     ),
                   ],
                 ),
@@ -503,7 +509,7 @@ class TrainingRankSummary extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.lg),
               Expanded(
-                child: _RegionRank(label: 'Core', rank: profile.coreLegsLevel),
+                child: _RegionRank(label: 'Plank', rank: profile.coreLegsLevel),
               ),
             ],
           ),
@@ -521,7 +527,7 @@ class _RegionRank extends StatelessWidget {
   const _RegionRank({required this.label, required this.rank});
 
   final String label;
-  final TrainingRank rank;
+  final AthleteRank rank;
 
   @override
   Widget build(BuildContext context) {
@@ -529,13 +535,26 @@ class _RegionRank extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: AppText.caption),
-        const SizedBox(height: 2),
-        Text(rank.label, style: AppText.metricS),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            RankBadge(rank: rank, size: 22),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                rank.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.metricS.copyWith(color: athleteRankColor(rank)),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 6),
         SegmentedBar(
-          value: (rank.index + 1) / TrainingRank.values.length,
-          segments: TrainingRank.values.length,
-          color: AppColors.ring,
+          value: (rank.index + 1) / AthleteRank.values.length,
+          segments: AthleteRank.values.length,
+          color: athleteRankColor(rank),
         ),
       ],
     );
@@ -548,9 +567,11 @@ class _Pill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.leading,
   });
 
   final String label;
+  final Widget? leading;
   final bool selected;
   final VoidCallback onTap;
 
@@ -578,15 +599,23 @@ class _Pill extends StatelessWidget {
                 width: AppSpace.hairline,
               ),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.button.copyWith(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? AppColors.onAccent : AppColors.textHigh,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 6)],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.button.copyWith(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? AppColors.onAccent : AppColors.textHigh,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -687,7 +716,7 @@ class _TestInput extends StatelessWidget {
   final int value;
   final int max;
   final int step;
-  final TrainingRank rank;
+  final AthleteRank rank;
   final ValueChanged<int> onChanged;
 
   void _set(int next) => onChanged(next.clamp(0, max));
@@ -706,9 +735,40 @@ class _TestInput extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '$label · ${rank.label}',
-                      style: AppText.body.copyWith(fontWeight: FontWeight.w600),
+                    Row(
+                      children: [
+                        Text(
+                          label,
+                          style: AppText.body.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        // Rütbe değiştikçe arma ve metin o rütbenin rengine
+                        // döner.
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 180),
+                          child: RankBadge(
+                            key: ValueKey('level-test-$id-badge-${rank.name}'),
+                            rank: rank,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            rank.label,
+                            key: ValueKey('level-test-$id-rank'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.body.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: athleteRankColor(rank),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     Text(hint, style: AppText.caption.copyWith(fontSize: 11)),
                   ],

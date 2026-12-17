@@ -365,6 +365,23 @@ class AppColors {
 
   /// [color] tonunun yumuşak (pastel) zemin hali.
   static Color tint(Color color) => color.withValues(alpha: _p.tintAlpha);
+
+  /// 6 kademeli sporcu rütbesinin arma gradyanları (açık → koyu ton), Çaylak
+  /// → Elit sırasıyla: Bronz, Gümüş, Zümrüt, Safir, Ametist, Altın. Metal
+  /// tonları iki temada da aynıdır; yalnızca rütbe arması ve rütbe metni
+  /// kullanır.
+  static List<List<Color>> get rankGradients => const [
+    [Color(0xFFB87333), Color(0xFF8C5220)],
+    [Color(0xFF94A3B8), Color(0xFF64748B)],
+    [Color(0xFF10B981), Color(0xFF047857)],
+    [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+    [Color(0xFFA855F7), Color(0xFF6D28D9)],
+    [Color(0xFFF59E0B), Color(0xFFD97706)],
+  ];
+
+  /// Rütbe metni rengi: açık temada koyu ton, koyu temada açık ton (okunurluk).
+  static Color rankText(int rankIndex) =>
+      rankGradients[rankIndex][_p.isDark ? 0 : 1];
 }
 
 class AppTheme {
