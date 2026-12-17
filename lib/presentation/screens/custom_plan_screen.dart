@@ -208,7 +208,7 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
       isTimed: isTimed,
       askLoad: isBodybuilding,
     );
-    if (config == null) {
+    if (config == null || !mounted) {
       return;
     }
 

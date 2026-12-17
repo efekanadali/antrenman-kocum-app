@@ -121,9 +121,20 @@ class FirestoreService {
           ? localTotalWorkouts
           : (cloudTotal > 0 ? cloudTotal : (localTotalWorkouts ?? 0));
 
-      final effectiveStreak = (localStreak != null && localStreak > cloudStreak)
-          ? localStreak
-          : (cloudStreak > 0 ? cloudStreak : (localStreak ?? 0));
+      // Seri bir anlık değerdir: buluttaki son antrenman dünden eskiyse
+      // kopmuş seri geri yüklenmez (bkz. resolveEffectiveStreak).
+      final rawCloudLast = userData['lastWorkoutAt'];
+      final cloudLastWorkoutDate = rawCloudLast is String
+          ? DateTime.tryParse(rawCloudLast)
+          : rawCloudLast is Timestamp
+              ? rawCloudLast.toDate()
+              : null;
+      final effectiveStreak = resolveEffectiveStreak(
+        localStreak: localStreak,
+        cloudStreak: cloudStreak,
+        localLastWorkoutDate: localLastWorkoutDate,
+        cloudLastWorkoutDate: cloudLastWorkoutDate,
+      );
 
       await userDocRef.set({
         'totalWorkouts': effectiveTotal,

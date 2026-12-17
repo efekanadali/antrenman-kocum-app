@@ -206,6 +206,25 @@ void main() {
       );
     });
 
+    test('Wall Sit: "wall sit" içindeki "l sit" L-Sit sayılmaz', () {
+      final wallSit = byId('wall_sit');
+      final k = FormKinematics.of(wallSit);
+      expect(k.hipFlexionDeg, isNull);
+      expect(k.isStandard, isTrue);
+      final cue = ExerciseFormPreview.formCueFor(wallSit);
+      expect(cue, contains('quadriseps'));
+      expect(cue, isNot(contains('kalça fleksörleri')));
+      // Katalog dışı adla da L-Sit tutuşuna düşmez.
+      expect(
+        ExerciseFormPreview.describe(_named('Wall Sit Hold')).movement,
+        'wallSit',
+      );
+      expect(
+        ExerciseFormPreview.describe(_named('L-Sit Hold')).movement,
+        'lSit',
+      );
+    });
+
     test('Sumo Squat: ayak aralığı ~1.6×', () {
       final gs = ExerciseFormPreview.geometry(byId('standard_squat'));
       final g = ExerciseFormPreview.geometry(_named('Sumo Squat'));

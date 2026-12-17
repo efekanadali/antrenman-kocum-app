@@ -208,7 +208,7 @@ class FormKinematics {
 
     // Kalça açılı çekiş / karın
     if (any([
-      'l sit',
+      ' l sit ', // boşluklu: "wall sit" içinde eşleşmesin
       'hanging leg raise',
       'leg raise',
       'bacak kaldir',
@@ -427,6 +427,10 @@ const Map<String, String> _idCues = {
   'glute_bridge':
       'Omuzlar yerde, kalça diz–omuz çizgisine kadar itilir; kalça tam '
       'ekstansiyonda en çok yüklenir.',
+  'wall_sit':
+      'Sırt duvara yaslı, kalça ve diz ~90°de sabit; yükü quadriseps '
+      'izometrik olarak taşır.',
+  'wrist_curl': _wristCurlCue,
   'side_plank':
       'Dirsek omzun altında, gövde yana düz; alt taraftaki oblikler yerçekimine '
       'karşı çalışır.',
@@ -470,6 +474,10 @@ const Map<String, String> _idCues = {
       'tek-bacak denge ve kalça/quadriceps gücü birlikte çalışır.',
 };
 
+const _wristCurlCue =
+    'Önkol sabit kalır, hareket yalnızca el bileğinden yapılır; bilek '
+    'fleksörleri ve önkol izole olarak yüklenir.';
+
 /// Hareket için tek cümlelik "Biyomekanik Form Farkı" ipucu.
 ///
 /// Öncelik: katalog id'si → ad / varyasyon özellikleri (geniş, dar, eğimli,
@@ -481,6 +489,9 @@ String biomechanicalFormCue(Exercise exercise) {
   final k = FormKinematics.of(exercise);
   final key = ' ${normalizeFormKey('${exercise.id} ${exercise.name}')} ';
   bool any(List<String> l) => l.any(key.contains);
+
+  // Katalog dışı bilek curl adları (Barbell / Dumbbell Wrist Curl).
+  if (any([' wrist curl ', ' bilek curl '])) return _wristCurlCue;
 
   if (k.asymmetry == FormAsymmetry.arm) {
     return 'Çalışan kol bükülürken destek kolu yana düz uzanır; yükün çoğu '

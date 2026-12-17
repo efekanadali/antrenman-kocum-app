@@ -255,6 +255,11 @@ class FakeExerciseRepository implements ExerciseRepository {
   /// zorluğunu yansıtmadığı hareketler (biyomekanik katsayılar değişmez).
   static const Map<String, (ExerciseLevel, DifficultyLevel)> levelOverrides = {
     'one_arm_pull_up': (ExerciseLevel.advanced, DifficultyLevel.hard),
+    'muscle_up': (ExerciseLevel.advanced, DifficultyLevel.hard),
+    'handstand_push_up': (ExerciseLevel.advanced, DifficultyLevel.hard),
+    '90_degree_push_up': (ExerciseLevel.advanced, DifficultyLevel.hard),
+    'tuck_front_lever': (ExerciseLevel.intermediate, DifficultyLevel.medium),
+    'hanging_leg_raise': (ExerciseLevel.intermediate, DifficultyLevel.medium),
   };
 
   static Exercise _toDomainExercise(String id, mli.Exercise source) {

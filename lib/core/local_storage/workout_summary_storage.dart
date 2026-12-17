@@ -142,3 +142,37 @@ int calculateStreakFromDates(List<DateTime> dates) {
 int calculateWorkoutStreak(List<WorkoutSummaryEntry> summaries) {
   return calculateStreakFromDates(summaries.map((s) => s.date).toList());
 }
+
+/// Yerel ve bulut serisini birleştirir.
+///
+/// Bulutta saklanan seri yalnızca bir "anlık değerdir": son antrenman dünden
+/// eskiyse seri kopmuştur ve bulut değeri artık geçerli değildir. Bu yüzden
+/// bulut serisi yalnız buluttaki son antrenman bugün veya dün ise yerel
+/// seriyle `max` olarak birleştirilir; aksi halde yalnızca yerel seri (ölü
+/// seride 0) kullanılır. Bulutta tarih yoksa (eski kayıt) bulut değeri yalnız
+/// yerel son antrenman canlıysa ya da hiç tarih bilgisi yoksa kabul edilir.
+int resolveEffectiveStreak({
+  int? localStreak,
+  required int cloudStreak,
+  DateTime? localLastWorkoutDate,
+  DateTime? cloudLastWorkoutDate,
+  DateTime? now,
+}) {
+  final local = localStreak ?? 0;
+  final n = now ?? DateTime.now();
+  final yesterday =
+      DateTime(n.year, n.month, n.day).subtract(const Duration(days: 1));
+  bool alive(DateTime d) =>
+      !DateTime(d.year, d.month, d.day).isBefore(yesterday);
+
+  final bool cloudValid;
+  if (cloudLastWorkoutDate != null) {
+    cloudValid = alive(cloudLastWorkoutDate);
+  } else if (localLastWorkoutDate != null) {
+    cloudValid = alive(localLastWorkoutDate);
+  } else {
+    cloudValid = true;
+  }
+  if (!cloudValid) return local;
+  return local > cloudStreak ? local : cloudStreak;
+}

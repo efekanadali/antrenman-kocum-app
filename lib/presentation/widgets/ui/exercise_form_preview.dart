@@ -626,6 +626,7 @@ enum _Variant {
   lunge,
   bulgarianSplitSquat,
   pistolSquat,
+  shrimpSquat,
   legPress,
   legExtension,
   calfRaise,
@@ -641,6 +642,7 @@ enum _Variant {
   // Kol izolasyon
   curl,
   dumbbellCurl,
+  wristCurl,
   pushdown,
   skullCrusher,
   overheadExtension,
@@ -698,7 +700,7 @@ const Map<String, _Variant> _idVariants = {
   'bulgarian_split_squat': _Variant.bulgarianSplitSquat,
   'box_jump': _Variant.boxJump,
   'nordic_curl': _Variant.nordicCurl,
-  'shrimp_squat': _Variant.lunge,
+  'shrimp_squat': _Variant.shrimpSquat,
   'pistol_squat': _Variant.pistolSquat,
   'plank': _Variant.plank,
   'side_plank': _Variant.sidePlank,
@@ -734,7 +736,7 @@ const Map<String, _Variant> _idVariants = {
   'triceps_pushdown': _Variant.pushdown,
   'skull_crusher': _Variant.skullCrusher,
   'overhead_triceps_extension': _Variant.overheadExtension,
-  'wrist_curl': _Variant.dumbbellCurl,
+  'wrist_curl': _Variant.wristCurl,
   'back_squat': _Variant.backSquat,
   'front_squat': _Variant.frontSquat,
   'leg_press': _Variant.legPress,
@@ -859,7 +861,7 @@ _Variant? _classifyByName(Exercise exercise) {
   bool any(List<String> l) => l.any(key.contains);
 
   // Kalça açılı çekiş (L-Sit Pull-up) L-sit tutuşuna değil barfikse düşer.
-  if (any(['l sit']) && any(['pull up', 'pullup', 'chin up', 'barfiks'])) {
+  if (any([' l sit ']) && any(['pull up', 'pullup', 'chin up', 'barfiks'])) {
     return _Variant.pullUp;
   }
 
@@ -868,7 +870,7 @@ _Variant? _classifyByName(Exercise exercise) {
     if (any(['chin', 'pull up', 'barfiks'])) return _Variant.pullUpHold;
     if (any(['hollow'])) return _Variant.hollowHold;
     if (any(['arch'])) return _Variant.archHold;
-    if (any(['l sit'])) return _Variant.lSit;
+    if (any([' l sit '])) return _Variant.lSit;
     if (any(['support', 'destek'])) return _Variant.supportHold;
   }
   if (any(['superman'])) return _Variant.archHold;
@@ -884,7 +886,7 @@ _Variant? _classifyByName(Exercise exercise) {
         ? _Variant.pseudoPlanchePushUp
         : _Variant.tuckPlanche;
   }
-  if (any(['l sit'])) return _Variant.lSit;
+  if (any([' l sit '])) return _Variant.lSit;
   if (any(['wall sit', 'duvar'])) return _Variant.wallSit;
   // Karın
   if (any(['leg raise', 'bacak kaldir', 'knee raise'])) {
@@ -907,6 +909,7 @@ _Variant? _classifyByName(Exercise exercise) {
   if (any(['leg press'])) return _Variant.legPress;
   if (any(['bulgarian', 'split squat'])) return _Variant.bulgarianSplitSquat;
   if (any(['pistol'])) return _Variant.pistolSquat;
+  if (any(['shrimp'])) return _Variant.shrimpSquat;
   if (any(['lunge', 'hamle'])) return _Variant.lunge;
   if (any(['box jump', 'kutu'])) return _Variant.boxJump;
   if (any(['front squat'])) return _Variant.frontSquat;
@@ -926,7 +929,10 @@ _Variant? _classifyByName(Exercise exercise) {
   if (any(['triceps extension', 'overhead extension', 'kickback'])) {
     return _Variant.overheadExtension;
   }
-  if (any(['hammer', 'dumbbell curl', 'wrist curl', 'preacher'])) {
+  if (any(['wrist curl', 'bilek curl', 'bilek kivirma'])) {
+    return _Variant.wristCurl;
+  }
+  if (any(['hammer', 'dumbbell curl', 'preacher'])) {
     return _Variant.dumbbellCurl;
   }
   if (any(['curl'])) return _Variant.curl;
@@ -1209,6 +1215,7 @@ class _Pose {
     this.lift = 0,
     this.kneePivot,
     this.elbowPivot,
+    this.wrist = 0,
   });
 
   final Offset hip;
@@ -1248,6 +1255,11 @@ class _Pose {
   /// Sabit dirsek menteşesi ([hand] ile aynı koordinat sisteminde): el
   /// bileği bu nokta etrafında açısal döner (incline curl).
   final Offset? elbowPivot;
+
+  /// El bileği açısı (derece): el, önkol ekseninden bu kadar döner (ekran
+  /// koordinatında + saat yönü; yüzü sağa bakan sporcuda + el aşağı,
+  /// − el yukarı). Yalnızca bilek curl'de sıfırdan farklıdır.
+  final double wrist;
 
   /// Yakın ve uzak bacak yer değiştirir (alternatif hamle).
   _Pose swappedLegs() {
@@ -1365,6 +1377,7 @@ class _Pose {
       lift: a.lift + (b.lift - a.lift) * t,
       kneePivot: pivoted ? l(a.kneePivot!, b.kneePivot!) : null,
       elbowPivot: elbowHinge ? l(a.elbowPivot!, b.elbowPivot!) : null,
+      wrist: a.wrist + (b.wrist - a.wrist) * t,
     );
   }
 }
@@ -1474,6 +1487,7 @@ class _Skeleton {
     required this.farLeg,
     required this.farArmFree,
     required this.farLegFree,
+    this.wrist = 0,
   });
 
   /// [facing]: sporcunun gövde yönü (+1 / -1; bkz. [_Spec.facing]). Dirsek
@@ -1539,6 +1553,7 @@ class _Skeleton {
       farLeg: farLeg,
       farArmFree: p.hand2 != null,
       farLegFree: p.ankle2 != null,
+      wrist: p.wrist,
     );
   }
 
@@ -1555,6 +1570,7 @@ class _Skeleton {
     farLeg: farLeg,
     farArmFree: farArmFree,
     farLegFree: farLegFree,
+    wrist: wrist,
   );
 
   final Offset hip;
@@ -1571,6 +1587,18 @@ class _Skeleton {
   final bool farArmFree;
   final bool farLegFree;
 
+  /// El bileği açısı (bkz. [_Pose.wrist]).
+  final double wrist;
+
+  /// Elin (avuç) doğrultusu: önkol ekseni, bilek açısı kadar döndürülmüş.
+  Offset handDir(_Arm a) {
+    final fore = _unit(a.wrist - a.elbow);
+    if (wrist == 0) return fore;
+    final r = wrist * math.pi / 180;
+    final c = math.cos(r), sn = math.sin(r);
+    return Offset(fore.dx * c - fore.dy * sn, fore.dx * sn + fore.dy * c);
+  }
+
   Iterable<Offset> get points sync* {
     const r = Offset(_L.head + 0.01, _L.head + 0.01);
     const body = Offset(0.07, 0.07);
@@ -1583,6 +1611,7 @@ class _Skeleton {
     for (final a in [arm, farArm]) {
       yield a.elbow;
       yield a.wrist;
+      if (wrist != 0) yield a.wrist + handDir(a) * 0.07;
     }
     for (final l in [leg, farLeg]) {
       yield l.knee;
@@ -1650,7 +1679,7 @@ enum _Load {
 // Varyant tanımları (Faz 1 → Faz 2)
 // ---------------------------------------------------------------------------
 
-enum _KeyJoint { elbow, shoulder, hip, knee, ankle }
+enum _KeyJoint { elbow, shoulder, hip, knee, ankle, wrist }
 
 class _Spec {
   const _Spec({
@@ -2966,6 +2995,40 @@ _Spec _specFor(_Variant v) {
           knee2: Offset(0, -1),
         ),
       );
+    case _Variant.shrimpSquat:
+      // Tek bacak çömelme: destek ayağı yerde sabit; arka bacak dizden
+      // geriye katlanır, ayağı arkada havada aynı taraf eliyle kavranır.
+      // Dipte destek dizi öne bükülür, kalça iner, arka diz yere yaklaşır
+      // (zemine değmez).
+      return const _Spec(
+        category: _Category.squat,
+        label: 'Shrimp Squat',
+        keyJoint: _KeyJoint.knee,
+        start: _Pose(
+          hip: Offset(0.57, 0.47),
+          torso: -84,
+          hand: Offset(0.88, 0.20),
+          hand2: Offset(0.43, 0.45),
+          elbow2: Offset(-0.3, 1),
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.44, 0.50),
+          knee2: Offset(0, 1),
+          foot2: -120,
+        ),
+        end: _Pose(
+          hip: Offset(0.44, 0.66),
+          torso: -75,
+          hand: Offset(0.80, 0.36),
+          hand2: Offset(0.297, 0.612),
+          elbow2: Offset(-0.3, 1),
+          ankle: Offset(0.58, 0.90),
+          knee: Offset(1, -0.2),
+          ankle2: Offset(0.317, 0.641),
+          knee2: Offset(0, 1),
+          foot2: -125,
+        ),
+      );
     case _Variant.legPress:
       return const _Spec(
         category: _Category.squat,
@@ -3284,6 +3347,38 @@ _Spec _specFor(_Variant v) {
           elbow: const Offset(-0.3, 1),
         ),
       );
+    case _Variant.wristCurl:
+      // Oturarak bilek curl: önkollar uyluk üstünde sabit, eller dizlerin
+      // hemen önünden taşar. Üst kol ve dirsek iki fazda da aynı; hareket
+      // yalnızca bilekte (sarkık ekstansiyon → yukarı fleksiyon).
+      const seated = _Pose(
+        hip: Offset(0.42, 0.67),
+        torso: -36,
+        head: -62,
+        hand: Offset(0.72, 0.632),
+        elbow: Offset(-1, 0.4),
+        ankle: Offset(0.69, 0.90),
+        knee: Offset(0.3, -1),
+        wrist: 62,
+      );
+      return const _Spec(
+        category: _Category.armIsolation,
+        label: 'Bilek Curl',
+        keyJoint: _KeyJoint.wrist,
+        load: _Load.dumbbell,
+        props: [_Prop.bench(Offset(0.20, 0.71), Offset(0.50, 0.71))],
+        start: seated,
+        end: _Pose(
+          hip: Offset(0.42, 0.67),
+          torso: -36,
+          head: -62,
+          hand: Offset(0.72, 0.632),
+          elbow: Offset(-1, 0.4),
+          ankle: Offset(0.69, 0.90),
+          knee: Offset(0.3, -1),
+          wrist: -58,
+        ),
+      );
     case _Variant.pushdown:
       return _Spec(
         category: _Category.armIsolation,
@@ -3449,13 +3544,16 @@ _Spec _specFor(_Variant v) {
         label: 'Pallof Press',
         keyJoint: _KeyJoint.elbow,
         load: _Load.handle,
-        cable: const Offset(0.20, 0.27),
+        // Kablo sporcunun yanından, göğüs (el) hizasında yatay gelir: yan
+        // görünümde makara gövde hizasında (uzak tarafta), ön görünümde
+        // yalnızca bir yanda (bkz. [_FrontView._oneSidedCable]).
+        cable: const Offset(0.60, 0.25),
         start: _stand(
-          hand: const Offset(0.07, 0.10),
+          hand: const Offset(0.07, 0.09),
           handRel: true,
           elbow: const Offset(-0.2, 1),
         ),
-        end: _stand(hand: const Offset(0.30, 0.07), handRel: true),
+        end: _stand(hand: const Offset(0.295, 0.09), handRel: true),
       );
 
     // ===================== İZOMETRİK =====================
@@ -4022,6 +4120,8 @@ class _FormPainter extends CustomPainter {
       case _Load.dumbbell:
       case _Load.barbell:
       case _Load.handle:
+        // Bilek curl'de yük avuçta, elin doğrultusunda bilekle birlikte döner.
+        if (s.wrist != 0) return s.arm.wrist + s.handDir(s.arm) * 0.045;
         return s.arm.wrist + _unit(s.arm.wrist - s.arm.elbow) * 0.012;
       case _Load.barbellBack:
         return _backBarCenter(s, spec.facing);
@@ -4310,7 +4410,7 @@ class _FormPainter extends CustomPainter {
       _drawAnatomicalHand(
         canvas,
         wrist: a.wrist,
-        fore: fore,
+        fore: s.handDir(a),
         frontView: false,
         side: 1,
         far: far,
@@ -4552,6 +4652,11 @@ class _FormPainter extends CustomPainter {
       _KeyJoint.hip => (s.hip, s.shoulder, leg.knee),
       _KeyJoint.knee => (leg.knee, s.hip, leg.ankle),
       _KeyJoint.ankle => (leg.ankle, leg.knee, leg.toe),
+      _KeyJoint.wrist => (
+        s.arm.wrist,
+        s.arm.elbow,
+        s.arm.wrist + s.handDir(s.arm) * 0.07,
+      ),
     };
   }
 
@@ -4990,6 +5095,7 @@ _Grip _variantGrip(_Variant v) {
     case _Variant.bulgarianSplitSquat:
       return const _Grip(0.16, flare: 0, palm: _Palm.neutral, stance: 0.07);
     case _Variant.pistolSquat:
+    case _Variant.shrimpSquat:
       return const _Grip(0.10, palm: _Palm.neutral, stance: 0.05);
     case _Variant.legPress:
       return const _Grip(0.17, palm: _Palm.neutral, stance: 0.09);
@@ -5018,6 +5124,8 @@ _Grip _variantGrip(_Variant v) {
       return const _Grip(0.13, flare: 0, palm: _Palm.under);
     case _Variant.dumbbellCurl:
       return const _Grip(0.17, flare: 0, palm: _Palm.under);
+    case _Variant.wristCurl:
+      return const _Grip(0.10, flare: 0, palm: _Palm.under);
     case _Variant.pushdown:
       return const _Grip(0.05, flare: 0.02);
     case _Variant.skullCrusher:
@@ -5740,7 +5848,34 @@ extension _SidePlankView on _FormPainter {
   }
 }
 
+/// Pallof press: kablo tek bir yandan gelir (açışlarda iki yandan).
+bool _oneSidedCableFor(_Variant v) => v == _Variant.pallofPress;
+
+/// Ön görünüm kablo hatları (makara → el). Pallof'ta tek makara: kablo
+/// yandan, kavranan sapın (iki elin ortası) hizasında yatay gelir;
+/// anti-rotasyon direnci bu hattadır. Açışlarda iki yandan birer kablo.
+List<(Offset, Offset)> _frontCableLines(
+  Offset cable,
+  _Grip grip,
+  _Variant v,
+  _FrontRig rig,
+) {
+  if (_oneSidedCableFor(v)) {
+    final handle = Offset.lerp(rig.arms[0].wr, rig.arms[1].wr, 0.5)!;
+    return [(Offset(_cx + grip.cableLat, handle.dy), handle)];
+  }
+  return [
+    for (var i = 0; i < 2; i++)
+      (
+        Offset(_cx + (i == 0 ? 1 : -1) * grip.cableLat, cable.dy),
+        rig.arms[i].wr,
+      ),
+  ];
+}
+
 extension _FrontView on _FormPainter {
+  bool get _oneSidedCable => _oneSidedCableFor(variant);
+
   Rect _frontBounds() {
     var minX = double.infinity, minY = double.infinity;
     var maxX = -double.infinity, maxY = -double.infinity;
@@ -5792,7 +5927,7 @@ extension _FrontView on _FormPainter {
     }
     final cable = spec.cable;
     if (cable != null) {
-      add(Offset(_cx - grip.cableLat - 0.02, cable.dy));
+      if (!_oneSidedCable) add(Offset(_cx - grip.cableLat - 0.02, cable.dy));
       add(Offset(_cx + grip.cableLat + 0.02, cable.dy));
     }
     if (spec.floor) add(Offset(minX, _floorY));
@@ -5945,10 +6080,8 @@ extension _FrontView on _FormPainter {
     }
     final cable = spec.cable;
     if (cable != null) {
-      for (var i = 0; i < 2; i++) {
-        final k = i == 0 ? 1 : -1;
-        final anchor = Offset(_cx + k * grip.cableLat, cable.dy);
-        canvas.drawLine(anchor, rig.arms[i].wr, line(1.2));
+      for (final (anchor, to) in _frontCableLines(cable, grip, variant, rig)) {
+        canvas.drawLine(anchor, to, line(1.2));
         canvas.drawCircle(anchor, 0.018, Paint()..color = colors.prop);
         canvas.drawCircle(anchor, 0.007, Paint()..color = colors.gap);
       }
@@ -6403,6 +6536,7 @@ _HandMode _handModeFor(_Variant v) {
     case _Variant.lunge:
     case _Variant.bulgarianSplitSquat:
     case _Variant.pistolSquat:
+    case _Variant.shrimpSquat:
     case _Variant.calfRaise:
     case _Variant.wallSit:
     case _Variant.crunch:
@@ -7060,6 +7194,7 @@ _V3 _armPole(_Variant v, _Category c, _Grip grip, double k, _Arm side) {
       return _V3(k * 0.6, 0.8, 0.1);
     case _Variant.curl:
     case _Variant.dumbbellCurl:
+    case _Variant.wristCurl:
       // Curl: dirsekler gövde yanında sabit; bükülme sagital düzlemde.
       final mid = Offset.lerp(side.shoulder, side.wrist, 0.5)!;
       final e = side.elbow - mid;
@@ -7216,6 +7351,13 @@ typedef FormProbe = ({
   bool towel,
   bool alternates,
   String gripLabel,
+  Offset sideElbow,
+  Offset sideHandDir,
+  Offset sideNearKnee,
+  Offset sideFarKnee,
+  Offset sideFarToe,
+  Offset? sideCable,
+  List<(Offset, Offset)> frontCables,
 });
 
 FormProbe _probe(Exercise exercise, double t, bool mirrored) {
@@ -7270,6 +7412,15 @@ FormProbe _probe(Exercise exercise, double t, bool mirrored) {
     towel: towel,
     alternates: _alternatesFor(exercise, v),
     gripLabel: '${grip.widthLabel} · ${grip.palmLabel}',
+    sideElbow: s.arm.elbow,
+    sideHandDir: s.handDir(s.arm),
+    sideNearKnee: s.leg.knee,
+    sideFarKnee: s.farLeg.knee,
+    sideFarToe: s.farLeg.toe,
+    sideCable: spec.cable,
+    frontCables: spec.cable == null
+        ? const []
+        : _frontCableLines(spec.cable!, grip, v, rig),
   );
 }
 

@@ -922,6 +922,20 @@ class _ExerciseHeroCard extends StatelessWidget {
   }
 }
 
+/// Antrenman ekranı hero görselinin asset yolu. Eğimli şınav fotoğrafı yalnız
+/// eğimli şınavda kullanılır; adında "incline" geçen diğer hareketler
+/// (Incline Dumbbell Press / Curl) kendi id'li görseline (yoksa ikona) düşer.
+@visibleForTesting
+String heroAssetPathFor(Exercise exercise) {
+  final name = exercise.name.toLowerCase().replaceAll(RegExp(r'[\s_\-]+'), ' ');
+  final isInclinePushUp = exercise.id == 'incline_push_up' ||
+      (name.contains('incline') &&
+          (name.contains('push up') || name.contains('pushup')));
+  return isInclinePushUp
+      ? 'assets/images/Incline-pushup.png'
+      : 'assets/images/${exercise.id}.png';
+}
+
 class _HeroVisual extends StatelessWidget {
   const _HeroVisual({required this.exercise});
 
@@ -929,13 +943,8 @@ class _HeroVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isMatchingAsset = exercise.name.toLowerCase().contains('incline');
-    final assetPath = isMatchingAsset
-        ? 'assets/images/Incline-pushup.png'
-        : 'assets/images/${exercise.id}.png';
-
     return Image.asset(
-      assetPath,
+      heroAssetPathFor(exercise),
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) {
         return const _HeroFallbackIcon();
