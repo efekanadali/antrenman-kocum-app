@@ -1,16 +1,15 @@
 // lib/presentation/screens/athlete_profile_screen.dart
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
-import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/providers/body_measurements_provider.dart';
+import 'package:calisthenics_app/presentation/providers/user_name_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/body_measurement_sheet.dart';
@@ -188,15 +187,6 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
       '${d.day.toString().padLeft(2, '0')}/'
       '${d.month.toString().padLeft(2, '0')}/${d.year}';
 
-  /// Firebase başlatılmamışsa (ör. test/çevrimdışı ilk açılış) `null`.
-  User? _currentUserOrNull() {
-    try {
-      return FirebaseAuth.instance.currentUser;
-    } catch (_) {
-      return null;
-    }
-  }
-
   int? get _age {
     final birth = _birthDate;
     if (birth == null) return null;
@@ -219,15 +209,7 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authUser =
-        ref.watch(authUserProvider).valueOrNull ?? _currentUserOrNull();
-    final isGoogleLinked =
-        authUser?.providerData.any((p) => p.providerId == 'google.com') ??
-        false;
-    final name =
-        (isGoogleLinked && (authUser?.displayName?.trim().isNotEmpty ?? false))
-        ? authUser!.displayName!.trim()
-        : 'Sporcu';
+    final name = ref.watch(currentUserNameProvider);
 
     final sessions =
         ref.watch(workoutHistoryProvider).valueOrNull ??

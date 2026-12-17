@@ -89,6 +89,9 @@ class _CoachChatScreenState extends ConsumerState<CoachChatScreen> {
     // Canlı toparlanma akışını açık tutar; yanıtlar gönderim anındaki en
     // güncel değeri okur.
     ref.watch(muscleRecoveryProvider);
+    // Kullanıcı bağlamını (ad, rütbe, program …) açık tutar; açılış mesajı
+    // güncel adla çizilir.
+    final intro = ref.watch(coachIntroReplyProvider);
     final canPop = Navigator.of(context).canPop();
 
     return Scaffold(
@@ -175,7 +178,7 @@ class _CoachChatScreenState extends ConsumerState<CoachChatScreen> {
                     child: message.fromUser
                         ? _UserBubble(text: message.text ?? '')
                         : _CoachBubble(
-                            reply: message.reply!,
+                            reply: message.isIntro ? intro : message.reply!,
                             applying: _applying,
                             onSuggestion: _send,
                             onApplyBeginner: _applyBeginnerProgram,

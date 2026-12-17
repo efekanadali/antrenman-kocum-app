@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
-import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
@@ -14,6 +13,7 @@ import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/providers/theme_mode_provider.dart';
+import 'package:calisthenics_app/presentation/providers/user_name_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
@@ -337,16 +337,6 @@ class HomeTodayScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
-  /// Google'a bağlı hesabın ilk adı; yoksa "Sporcu" (Profil ile aynı kural).
-  String _firstName() {
-    final user = ref.watch(authUserProvider).valueOrNull;
-    final linked =
-        user?.providerData.any((p) => p.providerId == 'google.com') ?? false;
-    final name = linked ? user?.displayName?.trim() ?? '' : '';
-    if (name.isEmpty) return 'Sporcu';
-    return name.split(RegExp(r'\s+')).first;
-  }
-
   @override
   Widget build(BuildContext context) {
     final sessions =
@@ -382,7 +372,7 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
             AppSpace.section * 2,
           ),
           children: [
-            _DashboardHeader(today: data.today, name: _firstName()),
+            _DashboardHeader(today: data.today, name: ref.watch(currentUserFirstNameProvider)),
             const SizedBox(height: AppSpace.xxl),
             _TodayCard(
               workout: plan.insight(HomeTodayScreen._todayWorkout),

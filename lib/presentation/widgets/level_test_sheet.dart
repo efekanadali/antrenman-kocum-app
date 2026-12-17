@@ -14,6 +14,7 @@ import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 import 'package:calisthenics_app/domain/services/program_generator_service.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/training_profile_provider.dart';
+import 'package:calisthenics_app/presentation/providers/user_name_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -365,7 +366,11 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
       if (weak.contains(MovementPattern.core)) 'Core & Bacak',
     ];
     return [
-      Text('Sonucun', style: AppText.pageTitle.copyWith(fontSize: 28)),
+      Text(
+        '${ref.watch(currentUserFirstNameProvider)}, sonucun',
+        key: const ValueKey('level-result-title'),
+        style: AppText.pageTitle.copyWith(fontSize: 28),
+      ),
       const SizedBox(height: AppSpace.lg),
       AthleteRankSummary(
         key: const ValueKey('level-result-card'),

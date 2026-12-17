@@ -8,6 +8,7 @@ import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/services/muscle_key_mapper.dart';
 import 'package:calisthenics_app/domain/services/push_pull_balance.dart';
 import 'package:calisthenics_app/presentation/providers/theme_mode_provider.dart';
+import 'package:calisthenics_app/presentation/providers/user_name_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/screens/home_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,7 @@ import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/training_level_card.dart';
+import 'package:calisthenics_app/presentation/widgets/user_name_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
@@ -778,10 +780,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final isGoogleLinked =
         authUser?.providerData.any((p) => p.providerId == 'google.com') ??
         false;
-    final headerName =
-        (isGoogleLinked && (authUser?.displayName?.trim().isNotEmpty ?? false))
-        ? authUser!.displayName!.trim()
-        : 'Sporcu';
+    final headerName = ref.watch(currentUserNameProvider);
 
     final historyAsync = ref.watch(workoutHistoryProvider);
 
@@ -863,6 +862,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         const SizedBox(height: AppSpace.xl),
                         _ProfileHeroCard(
                           username: headerName,
+                          onNameTap: () => showUserNameEditDialog(context),
                           email: isGoogleLinked ? authUser?.email : null,
                           photoUrl: isGoogleLinked ? authUser?.photoURL : null,
                           totalWorkouts: _syncedTotalWorkouts > totalWorkouts
@@ -972,6 +972,7 @@ class _ProfileHeroCard extends StatelessWidget {
     required this.lastWorkoutLabel,
     required this.onStreakTap,
     required this.onHistoryTap,
+    this.onNameTap,
     this.onTargetTap,
   });
 
@@ -986,6 +987,9 @@ class _ProfileHeroCard extends StatelessWidget {
   final VoidCallback onStreakTap;
   final VoidCallback onHistoryTap;
   final VoidCallback? onTargetTap;
+
+  /// Ada dokununca ad düzenleme penceresini açar.
+  final VoidCallback? onNameTap;
 
   String get _level {
     if (totalWorkouts >= 60) return 'İleri Seviye';
@@ -1098,13 +1102,39 @@ class _ProfileHeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpace.lg),
-          Text(
-            username,
-            key: const ValueKey('profile-name'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: AppText.heroTitle.copyWith(fontSize: 32, color: onHero),
+          InkWell(
+            key: const ValueKey('profile-name-edit'),
+            borderRadius: BorderRadius.circular(999),
+            onTap: onNameTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      username,
+                      key: const ValueKey('profile-name'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: AppText.heroTitle.copyWith(
+                        fontSize: 32,
+                        color: onHero,
+                      ),
+                    ),
+                  ),
+                  if (onNameTap != null) ...[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.edit_outlined,
+                      size: 18,
+                      color: AppColors.onHeroMuted,
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 4),
           Text(

@@ -10,9 +10,11 @@ import 'package:calisthenics_app/domain/data/compartment_thresholds.dart';
 import 'package:calisthenics_app/domain/enums/exercise_level.dart';
 import 'package:calisthenics_app/domain/enums/exercise_type.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
+import 'package:calisthenics_app/domain/models/coach_user_context.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
+import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 import 'package:calisthenics_app/domain/services/recovery_curve.dart';
 
 /// Kullanıcı mesajından çıkarılan niyet.
@@ -31,6 +33,9 @@ enum CoachIntent {
 
   /// RIR / MLI / MEV / MRV / kas ağrısı açıklamaları.
   terms,
+
+  /// "Profilim", "rütbem", "programım" → kullanıcı bağlamı özeti.
+  profileSummary,
 
   /// Selamlaşma.
   greeting,
@@ -84,6 +89,26 @@ class CoachReply {
 
   /// Yanıtın altında gösterilecek öneri çipleri.
   final List<String> suggestions;
+
+  /// Metnin başına kişisel bir giriş paragrafı ekler.
+  CoachReply withLead(String lead) => CoachReply(
+        intent: intent,
+        text: '$lead\n\n$text',
+        exercises: exercises,
+        regions: regions,
+        action: action,
+        suggestions: suggestions,
+      );
+
+  /// Metnin sonuna bir paragraf ekler.
+  CoachReply withTail(String tail) => CoachReply(
+        intent: intent,
+        text: '$text\n\n$tail',
+        exercises: exercises,
+        regions: regions,
+        action: action,
+        suggestions: suggestions,
+      );
 }
 
 /// Yeni başlayanlar için tek dokunuşla gönderilen hızlı sorular.
@@ -193,34 +218,160 @@ class CoachAssistantService {
   };
 
   /// Ana giriş noktası: [message] için [recovery] durumuna göre yanıt üretir.
+  /// [user] verilirse yanıtlar kullanıcının adı, rütbesi, ortamı, hedefi ve
+  /// aktif programıyla kişiselleştirilir.
   CoachReply reply(
     String message, {
     required MuscleRecoveryState recovery,
     required DateTime now,
+    CoachUserContext? user,
   }) {
     final text = normalizeTurkish(message);
     final tokens = text.split(' ').where((t) => t.isNotEmpty).toList();
     final intent = detectIntent(message);
+    final mentionsHome = _hasAny(text, tokens, _homeKeys);
     switch (intent) {
       case CoachIntent.recoveryExplanation:
-        return _recoveryExplanation(recovery, now);
+        final base = _recoveryExplanation(recovery, now);
+        return user == null ? base : base.withLead('${user.firstName}, '
+            'toparlanma hesabını senin son antrenmanlarına göre anlatayım.');
       case CoachIntent.recoveryToday:
-        return recoveryToday(recovery, now);
+        return _personalRecoveryToday(recoveryToday(recovery, now), user);
       case CoachIntent.beginnerProgram:
-        return beginnerProgram(atHome: _hasAny(text, tokens, _homeKeys));
+        return _personalBeginner(
+          beginnerProgram(atHome: mentionsHome || (user?.trainsAtHome ?? false)),
+          user,
+        );
       case CoachIntent.regionExercises:
         final region = detectRegion(message)!;
-        return regionExercises(
+        final fromProfile = !mentionsHome && (user?.trainsWithoutEquipment ?? false);
+        final base = regionExercises(
           region,
-          bodyweightOnly: _hasAny(text, tokens, _homeKeys),
+          bodyweightOnly: mentionsHome || fromProfile,
         );
+        if (user == null) return base;
+        return base.withLead(fromProfile
+            ? '${user.firstName}, ekipmansız çalıştığın için yalnızca vücut '
+                'ağırlığıyla yapılan hareketleri seçtim.'
+            : '${user.firstName}, ${region.label.toLowerCase()} için '
+                'önerilerim:');
       case CoachIntent.terms:
         return explainTerms(message);
+      case CoachIntent.profileSummary:
+        return profileSummary(user, now);
       case CoachIntent.greeting:
-        return _greeting();
+        return user == null ? _greeting() : personalGreeting(user, now);
       case CoachIntent.fallback:
-        return fallback();
+        return user == null
+            ? fallback()
+            : fallback().withLead('${user.firstName}, bunu tam anlayamadım.');
     }
+  }
+
+  // ─── Kişiselleştirme ─────────────────────────────────────────────────────
+
+  /// Kullanıcının adı ve bilinen durumuyla açılış / selam yanıtı. Metin her
+  /// zaman "ben koç asistanın" ifadesini içerir. Açılış mesajında hızlı
+  /// sorular ekranın üstünde durduğu için [withSuggestions] `false` verilir.
+  CoachReply personalGreeting(
+    CoachUserContext user,
+    DateTime now, {
+    bool withSuggestions = true,
+  }) {
+    final buffer = StringBuffer('Merhaba ${user.firstName}, ben koç '
+        'asistanın.');
+    final profile = user.trainingProfile;
+    if (profile != null) {
+      buffer.write(' ${profile.overallRank.label} rütbesindesin; '
+          '${_whereLabel(profile.environment)} haftada '
+          '${profile.daysPerWeek} gün ${profile.goal.label.toLowerCase()} '
+          'hedefiyle çalışıyorsun.');
+    } else {
+      buffer.write(' Seviye testini yaparsan rütbene ve ortamına göre '
+          'program önerebilirim.');
+    }
+    final program = user.activeProgram;
+    if (program != null) {
+      buffer.write(' Aktif programın: ${program.name} '
+          '(${program.days.length} gün).');
+    }
+    if (user.streakDays > 1) {
+      buffer.write(' ${user.streakDays} günlük serin devam ediyor.');
+    }
+    buffer.write('\n\nCanlı toparlanma verini ve 80 hareketlik kataloğu '
+        'kullanarak bugün ne çalışacağını, nasıl ilerleyeceğini ve RIR, MLI '
+        'gibi terimlerin ne anlama geldiğini anlatabilirim. Yukarıdaki '
+        'sorulardan birine dokun ya da kendi sorunu yaz.');
+    return CoachReply(
+      intent: CoachIntent.greeting,
+      text: buffer.toString(),
+      suggestions: withSuggestions ? kCoachQuickQuestions : const [],
+    );
+  }
+
+  /// "Beni tanıyor musun?" yanıtı: kullanıcı bağlamının tam özeti.
+  CoachReply profileSummary(CoachUserContext? user, DateTime now) {
+    if (user == null) {
+      return const CoachReply(
+        intent: CoachIntent.profileSummary,
+        text: 'Henüz senin hakkında kayıtlı bir bilgim yok. Profil '
+            'sekmesinden seviye testini yaparsan rütbeni, ortamını ve hedefini '
+            'öğrenip yanıtlarımı sana göre ayarlarım.',
+        suggestions: kCoachQuickQuestions,
+      );
+    }
+    final next = user.trainingProfile == null
+        ? 'Sıradaki adım: Profil sekmesinden seviye testini yap; rütbene ve '
+            'ortamına göre sana özel program oluşturayım.'
+        : user.activeProgram == null
+            ? 'Sıradaki adım: Program sekmesinde "Bana Özel Program Oluştur" '
+                'ile rütbene uygun haftalık planını kur.'
+            : 'Sıradaki adım: Toparlanması %$kCoachRestedThreshold üzerindeki '
+                'bölgelerle programına devam et.';
+    return CoachReply(
+      intent: CoachIntent.profileSummary,
+      text: '${user.firstName}, senin hakkında bildiklerim:\n\n'
+          '${user.toSummary(now)}\n\n$next',
+      suggestions: const [
+        'Bugün hangi bölgeyi çalışmalıyım?',
+        'RIR ve MLI nedir?',
+      ],
+    );
+  }
+
+  /// Cümle içi ortam ifadesi ("evde ekipmansız", "spor salonunda").
+  static String _whereLabel(TrainingEnvironment env) => switch (env) {
+        TrainingEnvironment.homeNoEquipment => 'evde ekipmansız',
+        TrainingEnvironment.homeBasic => 'evde temel setle',
+        TrainingEnvironment.gym => 'spor salonunda',
+      };
+
+  CoachReply _personalRecoveryToday(CoachReply base, CoachUserContext? user) {
+    if (user == null) return base;
+    var reply = base.withLead('${user.firstName}, bugünkü durumun:');
+    final program = user.activeProgram;
+    if (program != null && program.days.isNotEmpty) {
+      reply = reply.withTail('Aktif programın ${program.name}: '
+          '${program.daysLine}. Hazır bölgeleri çalıştıran günü seçebilirsin.');
+    }
+    return reply;
+  }
+
+  CoachReply _personalBeginner(CoachReply base, CoachUserContext? user) {
+    if (user == null) return base;
+    final profile = user.trainingProfile;
+    if (profile == null) {
+      return base.withLead('${user.firstName}, seninle temelden başlayalım.');
+    }
+    if (profile.overallRank.index > AthleteRank.rising.index) {
+      return base.withLead('${user.firstName}, seviye testine göre '
+          '${profile.overallRank.label} rütbesindesin; bu başlangıç planı '
+          'sana hafif gelebilir. Program sekmesindeki "Bana Özel Program '
+          'Oluştur" ${profile.environment.label} ortamına ve '
+          '${profile.goal.label} hedefine göre daha uygun bir plan kurar.');
+    }
+    return base.withLead('${user.firstName}, ${profile.overallRank.label} '
+        'rütbesi için bu plan tam yerinde.');
   }
 
   // ─── Niyet algılama ──────────────────────────────────────────────────────
@@ -267,6 +418,19 @@ class CoachAssistantService {
     'malzemesiz',
   ];
   static const List<String> _recoveryKeys = ['toparlan', 'recovery'];
+  static const List<String> _profileKeys = [
+    'profil',
+    'seviyem',
+    'rutbe',
+    'programim',
+    'beni tani',
+    'beni bil',
+    'hakkimda',
+    'bilgilerim',
+    'istatistik',
+    'ozetim',
+    'serim',
+  ];
   static const List<String> _greetingKeys = [
     'merhaba',
     'selam',
@@ -297,6 +461,7 @@ class CoachAssistantService {
     if (_hasAny(text, tokens, _termKeys)) {
       return CoachIntent.terms;
     }
+    if (_hasAny(text, tokens, _profileKeys)) return CoachIntent.profileSummary;
     if (_hasAny(text, tokens, _todayKeys)) return CoachIntent.recoveryToday;
     if (region != null) return CoachIntent.regionExercises;
     if (_hasAny(text, tokens, _beginnerKeys) ||
