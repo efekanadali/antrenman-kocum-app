@@ -452,14 +452,22 @@ const Map<String, String> _idCues = {
   'back_squat':
       'Bar sırtta, gövde hafif öne eğik; kalça ve quadriseps birlikte '
       'yüklenir.',
-  'front_squat':
-      'Bar önde, gövde daha dik; yük quadriseps ve üst sırta kayar.',
+  'front_squat': 'Bar önde, gövde daha dik; yük quadriseps ve üst sırta kayar.',
   'deadlift':
       'Bar bacaklara yakın, sırt nötr; kalça ve hamstring zinciri yükü '
       'yerden kaldırır.',
   'romanian_deadlift':
       'Dizler hafif bükülü sabit, kalça geriye menteşelenir; hamstring '
       'uzun kas boyunda yüklenir.',
+  'lying_leg_curl':
+      'Diz eklemi sabit eksen görevi görür; uyluk sehpada sabitken topuklar '
+      'kalçaya çekilerek hamstring izole edilir.',
+  'leg_extension':
+      'Kalça sabitken yalnızca diz eklemi açılır; quadriceps kası tek '
+      'eklemde izole olarak yüklenir.',
+  'walking_lunge':
+      'Her adımda öndeki ve arkadaki bacak yer değiştirir; dinamik '
+      'tek-bacak denge ve kalça/quadriceps gücü birlikte çalışır.',
 };
 
 /// Hareket için tek cümlelik "Biyomekanik Form Farkı" ipucu.
