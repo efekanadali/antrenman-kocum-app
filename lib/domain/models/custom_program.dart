@@ -28,6 +28,10 @@ class CustomProgramExercise {
   /// Vücut geliştirme hareketlerinde hedef dış yük (kg). Kalistenikte `null`.
   final double? loadKg;
 
+  /// Setler arası önerilen dinlenme (sn); program oluşturucu hedefe göre
+  /// atar. Eski kayıtlarda ve elle eklenen hareketlerde `null`.
+  final int? restSeconds;
+
   const CustomProgramExercise({
     required this.exerciseId,
     required this.exerciseName,
@@ -35,6 +39,7 @@ class CustomProgramExercise {
     required this.value,
     required this.isTimed,
     this.loadKg,
+    this.restSeconds,
   });
 
   CustomProgramExercise copyWith({
@@ -50,6 +55,7 @@ class CustomProgramExercise {
       value: value ?? this.value,
       isTimed: isTimed,
       loadKg: clearLoadKg ? null : (loadKg ?? this.loadKg),
+      restSeconds: restSeconds,
     );
   }
 
@@ -60,6 +66,7 @@ class CustomProgramExercise {
         'value': value,
         'isTimed': isTimed,
         if (loadKg != null) 'loadKg': loadKg,
+        if (restSeconds != null) 'restSeconds': restSeconds,
       };
 
   factory CustomProgramExercise.fromJson(Map<String, dynamic> json) {
@@ -70,6 +77,7 @@ class CustomProgramExercise {
       value: (json['value'] ?? json['reps']) as int,
       isTimed: (json['isTimed'] ?? false) as bool,
       loadKg: _parseLoadKg(json['loadKg']),
+      restSeconds: (json['restSeconds'] as num?)?.toInt(),
     );
   }
 

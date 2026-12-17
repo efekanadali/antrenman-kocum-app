@@ -21,6 +21,7 @@ import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
+import 'package:calisthenics_app/presentation/widgets/training_level_card.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
@@ -894,6 +895,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             onApply: (value) => _targetWorkoutsPerWeek = value,
                           ),
                         ),
+                        const SizedBox(height: AppSpace.section),
+                        const TrainingLevelCard(),
                         const SizedBox(height: AppSpace.section),
                         const MuscleRecoveryCard(),
                         const SizedBox(height: AppSpace.section),

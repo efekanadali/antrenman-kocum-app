@@ -2,8 +2,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:calisthenics_app/domain/data/program_templates.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
+import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/screens/home_screen.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
@@ -21,6 +21,7 @@ import 'package:calisthenics_app/presentation/screens/custom_program_day_session
 import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
 import 'package:calisthenics_app/domain/services/program_editor.dart';
 import 'package:calisthenics_app/presentation/widgets/athlete_silhouette.dart';
+import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/program_editing.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -154,6 +155,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpace.lg),
+            GhostButton(
+              key: const ValueKey('program-generate'),
+              label: 'Bana Özel Program Oluştur',
+              icon: Icons.auto_awesome_outlined,
+              expand: true,
+              onPressed: () => showLevelTestSheet(context),
+            ),
             const SizedBox(height: AppSpace.xl),
             Row(
               children: [
@@ -273,17 +282,15 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               gradient: AppColors.showcaseHome,
               glow: AppColors.brandEmerald,
               showcaseKey: const ValueKey('routine-showcase-home'),
-              onTap: () => Navigator.pushNamed(
+              onTap: () => showLevelTestSheet(
                 context,
-                AppRoutes.customProgramDetail,
-                arguments: homeProgramTemplate,
+                initialEnvironment: TrainingEnvironment.homeNoEquipment,
               ),
             ),
             const SizedBox(height: AppSpace.md),
             _ProgramTypeCard(
               title: 'Spor Salonu',
-              subtitle:
-                  'Barfiks barı, paralel bar ve serbest ağırlık birleşimi.',
+              subtitle: 'Barfiks, paralel bar ve serbest ağırlık planı.',
               schedule: '3 Gün / Hafta',
               duration: '45-60 dk',
               location: 'Spor Salonu',
@@ -291,10 +298,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               gradient: AppColors.showcaseGym,
               glow: AppColors.brandCoral,
               showcaseKey: const ValueKey('routine-showcase-gym'),
-              onTap: () => Navigator.pushNamed(
+              onTap: () => showLevelTestSheet(
                 context,
-                AppRoutes.customProgramDetail,
-                arguments: gymProgramTemplate,
+                initialEnvironment: TrainingEnvironment.gym,
               ),
             ),
           ],

@@ -89,6 +89,15 @@ class _CustomProgramDaySessionScreenState
     _actualLoads = widget.args.day.exercises
         .map((exercise) => List<double?>.filled(exercise.sets, null))
         .toList();
+    // Program oluşturucunun hedefe göre atadığı dinlenme süresi varsa
+    // varsayılan dinlenme olarak kullanılır.
+    for (final exercise in widget.args.day.exercises) {
+      final rest = exercise.restSeconds;
+      if (rest != null && rest > 0) {
+        _restDurationSeconds = rest;
+        break;
+      }
+    }
     _loadProfileBodyWeight();
     _loadExerciseDetails();
     _startWorkTimer();
