@@ -217,12 +217,12 @@ void main() {
       expect(reply.text, isNot(contains('Sporcu')));
     });
 
-    test('profil sorusu tüm özeti döner', () {
+    test('profil sorusu kısa özeti döner', () {
       for (final q in ['profilim', 'rütbem ne?', 'beni tanıyor musun']) {
         expect(service.detectIntent(q), CoachIntent.profileSummary, reason: q);
       }
       final reply = ask('Rütbem ne?');
-      expect(reply.text, startsWith('Efekan, senin hakkında bildiklerim'));
+      expect(reply.text, startsWith('Efekan, Yetkin rütbesindesin;'));
       expect(reply.text, contains('Yetkin'));
       expect(reply.text, contains('Spor Salonu'));
       expect(reply.text, contains('Kas Gelişimi'));
@@ -232,8 +232,8 @@ void main() {
     test('bugün sorusu adla başlar ve aktif programı anar', () {
       final reply = ask('Bugün hangi bölgeyi çalışmalıyım?');
       expect(reply.intent, CoachIntent.recoveryToday);
-      expect(reply.text, startsWith('Efekan, bugünkü durumun:'));
-      expect(reply.text, contains('Aktif programın Bana Özel'));
+      expect(reply.text, startsWith('Efekan, bugün '));
+      expect(reply.text, contains('İtiş Günü seansına'));
     });
 
     test('ekipmansız kullanıcıya bölge önerisi yalnızca vücut ağırlığı', () {

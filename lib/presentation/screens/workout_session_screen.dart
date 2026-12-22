@@ -17,6 +17,7 @@ import 'package:calisthenics_app/domain/services/recovery_calculator.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/session_controls.dart';
 import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
 
 class WorkoutSessionScreen extends StatefulWidget {
@@ -41,6 +42,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   int _restPresetSeconds = 60;
   late int _totalSets;
   int _completedSets = 0;
+
+  /// Özet ekranına bir kez geçilir (çift dokunuş seansı iki kez kaydetmesin).
+  bool _finished = false;
   double _lastBodyWeightKg = _defaultBodyWeightKg;
   double _profileBodyWeightKg = _defaultBodyWeightKg;
   double? _lastLoadKg;
@@ -146,10 +150,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   }
 
   void _startRest() {
-    if (_restRunning) {
-      return;
-    }
-
     // Dinlenme başladığında çalışma sayacını durdur (dinlenme süresi MLI veya aktif süreye eklenmez).
     _workTimer?.cancel();
 
@@ -168,11 +168,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         });
         _startWorkTimer();
         AppHaptics.restFinished();
-        if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Dinlenme bitti!')));
-        }
         return;
       }
 
@@ -190,6 +185,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       _restRemaining = Duration.zero;
     });
     _startWorkTimer();
+  }
+
+  void _addRestSeconds(int seconds) {
+    if (!_restRunning) return;
+    AppHaptics.step();
+    setState(() {
+      _restRemaining += Duration(seconds: seconds);
+    });
   }
 
   void _togglePause() {
@@ -218,12 +221,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     final initialLoad =
         _lastLoadKg ?? await loadLastLiftedWeightKg(widget.exercise.id);
     if (!mounted) return null;
+    // Önceki setin değerleri bu sete taşınır; ilk sette hedef kullanılır.
+    final previous = _recordedSets.isEmpty ? null : _recordedSets.last;
     return showSetEffortSheet(
       context: context,
       exercise: _mliExercise,
       isTimed: isTimed,
       targetValue: defaultTargetValue,
       valueEditable: true,
+      initialValue: isTimed ? previous?.durationInSeconds : previous?.reps,
+      initialExtraWeightKg: previous?.extraWeightKg ?? 0,
       profileBodyWeightKg: _profileBodyWeightKg,
       initialBodyWeightKg: _lastBodyWeightKg,
       initialLoadKg: initialLoad,
@@ -248,7 +255,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
     final setEntry = effort.toWorkoutSet(isTimed: _isTimed);
     final load = effort.loadKg;
-    if (load != null && load > 0) {
+    if (load != null) {
       _lastLoadKg = load;
       unawaited(saveLastLiftedWeightKg(widget.exercise.id, load));
     }
@@ -336,8 +343,16 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     return '$minutes:$seconds';
   }
 
+  /// Tamamlanan setleri özet ekranına taşır (orada otomatik kaydedilir). Hiç
+  /// set yoksa kaydedilecek bir şey yoktur, ekran kapanır.
   void _finishWorkout() {
-    if (_completedSets > 0) AppHaptics.workoutCompleted();
+    if (_finished) return;
+    _finished = true;
+    if (_completedSets == 0) {
+      Navigator.pop(context);
+      return;
+    }
+    AppHaptics.workoutCompleted();
     _workTimer?.cancel();
     _restTimer?.cancel();
 
@@ -417,6 +432,12 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     Navigator.maybePop(context);
   }
 
+  /// Set girilmişken çıkışta onay ister; onaylanırsa ekranı kapatır.
+  Future<void> _confirmExit() async {
+    final leave = await confirmSessionExit(context);
+    if (leave && mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final setIndex = math.min(_completedSets + 1, _totalSets);
@@ -435,7 +456,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
               .join(' · ')
         : '';
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
@@ -447,6 +468,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                 children: [
                   _TopIconButton(
                     icon: Icons.close_rounded,
+                    tooltip: 'Kapat',
                     onTap: _closeSession,
                   ),
                   const Spacer(),
@@ -487,6 +509,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                   const Spacer(),
                   _TopIconButton(
                     icon: Icons.tune_rounded,
+                    tooltip: 'Dinlenme süresi',
                     onTap: _openRestSettings,
                   ),
                 ],
@@ -506,7 +529,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                         restProgress: restProgress,
                         nextSetText:
                             'Sıradaki: Set $setIndex / $_totalSets · $target $unitTitle',
-                        onStopRest: _stopRest,
                       ),
                       const SizedBox(height: 18.0),
 
@@ -590,40 +612,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                       ),
                       const SizedBox(height: 20.0),
 
-                      // 5. ANA AKSİYON BUTONU (Seti Tamamla)
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: _completeSet,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: isWorkoutDone
-                                ? AppColors.emerald
-                                : AppColors.volcanic,
-                            foregroundColor: AppColors.onAccent,
-                            padding: const EdgeInsets.symmetric(vertical: 18.0),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14.0),
-                            ),
-                            elevation: 0,
-                          ),
-                          icon: Icon(
-                            isWorkoutDone
-                                ? Icons.flag_rounded
-                                : Icons.check_rounded,
-                            size: 22.0,
-                          ),
-                          label: Text(
-                            isWorkoutDone ? 'ANTRENMANI BİTİR' : 'SETİ TAMAMLA',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 16.0,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16.0),
-
                       // 6. SIRADAKİ (Next Up) KARTI
                       Container(
                         width: double.infinity,
@@ -705,6 +693,45 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
               ),
               const SizedBox(height: 12.0),
 
+              // Dinlenme kontrolleri ve ana buton başparmak bölgesinde sabit.
+              if (_restRunning) ...[
+                RestControls(onAdd: _addRestSeconds, onSkip: _stopRest),
+                const SizedBox(height: 12.0),
+              ],
+              // 5. ANA AKSİYON BUTONU (Seti Tamamla)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _completeSet,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: isWorkoutDone
+                        ? AppColors.emerald
+                        : AppColors.volcanic,
+                    foregroundColor: AppColors.onAccent,
+                    padding: const EdgeInsets.symmetric(vertical: 18.0),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14.0),
+                    ),
+                    elevation: 0,
+                  ),
+                  icon: Icon(
+                    isWorkoutDone
+                        ? Icons.flag_rounded
+                        : Icons.check_rounded,
+                    size: 22.0,
+                  ),
+                  label: Text(
+                    isWorkoutDone ? 'ANTRENMANI BİTİR' : 'SETİ TAMAMLA',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16.0,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12.0),
+
               // 8. ALT AKSİYONLAR (DURAKLAT & BİTİR)
               Row(
                 children: [
@@ -738,6 +765,15 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         ),
       ),
     );
+
+    // Hem "Kapat" hem sistem geri tuşu: girilmiş set varsa önce sorulur.
+    return PopScope(
+      canPop: _completedSets == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit();
+      },
+      child: scaffold,
+    );
   }
 }
 
@@ -746,25 +782,33 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 // ---------------------------------------------------------------------------
 
 class _TopIconButton extends StatelessWidget {
-  const _TopIconButton({required this.icon, required this.onTap});
+  const _TopIconButton({
+    required this.icon,
+    required this.onTap,
+    required this.tooltip,
+  });
 
   final IconData icon;
   final VoidCallback onTap;
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999.0),
-      onTap: onTap,
-      child: Container(
-        width: 38.0,
-        height: 38.0,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999.0),
+        onTap: onTap,
+        child: Container(
+          width: 38.0,
+          height: 38.0,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Icon(icon, color: AppColors.textHigh, size: 19.0),
         ),
-        child: Icon(icon, color: AppColors.textHigh, size: 19.0),
       ),
     );
   }
@@ -777,7 +821,6 @@ class _ExerciseHeroCard extends StatelessWidget {
     required this.restRemainingText,
     required this.restProgress,
     required this.nextSetText,
-    required this.onStopRest,
   });
 
   final Exercise exercise;
@@ -785,7 +828,6 @@ class _ExerciseHeroCard extends StatelessWidget {
   final String restRemainingText;
   final double restProgress;
   final String nextSetText;
-  final VoidCallback onStopRest;
 
   @override
   Widget build(BuildContext context) {
@@ -871,24 +913,6 @@ class _ExerciseHeroCard extends StatelessWidget {
                       color: AppColors.textMid,
                       fontSize: 13.0,
                       fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 10.0),
-                  TextButton.icon(
-                    onPressed: onStopRest,
-                    icon: Icon(
-                      Icons.skip_next_rounded,
-                      size: 18.0,
-                      color: AppColors.volcanic,
-                    ),
-                    label: Text(
-                      'DİNLENMEYİ BİTİR',
-                      style: TextStyle(
-                        color: AppColors.volcanic,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.0,
-                        letterSpacing: 0.5,
-                      ),
                     ),
                   ),
                 ],

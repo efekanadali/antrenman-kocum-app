@@ -7,37 +7,30 @@
 // bağlandığında doğrudan system prompt'a eklenecek metni üretir.
 
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
-import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 
-/// Aktif programın bir günü: ad ve hareket sayısı.
+/// Aktif programın bir günü: ad, hareket sayısı, ilk hareket ve kas payları.
 class CoachProgramDaySummary {
   const CoachProgramDaySummary({
     required this.name,
     required this.exerciseCount,
+    this.firstExercise,
+    this.compartmentShares = const {},
   });
 
   final String name;
   final int exerciseCount;
+
+  /// "Standard Pull-up: 3 set × 10 tekrar"; gün boşsa `null`.
+  final String? firstExercise;
+
+  /// Günün set sayısıyla ağırlıklı kompartıman payları (toplam 1.00).
+  final Map<MuscleCompartment, double> compartmentShares;
 }
 
 /// Aktif haftalık programın özeti.
 class CoachProgramSummary {
   const CoachProgramSummary({required this.name, required this.days});
-
-  /// [CustomProgram]'dan özet çıkarır.
-  factory CoachProgramSummary.fromProgram(CustomProgram program) {
-    return CoachProgramSummary(
-      name: program.name,
-      days: [
-        for (final day in program.days)
-          CoachProgramDaySummary(
-            name: day.name,
-            exerciseCount: day.exercises.length,
-          ),
-      ],
-    );
-  }
 
   final String name;
   final List<CoachProgramDaySummary> days;
@@ -67,7 +60,11 @@ class CoachUserContext {
     this.lastWorkoutMli,
     this.weeklyWorkouts = 0,
     this.weeklyMli = 0,
+    this.nextDay,
+    this.trainedToday = false,
+    this.weekPlanDone = false,
     this.regionReadiness = const {},
+    this.compartmentReadiness = const {},
     this.hasRecoveryData = false,
   });
 
@@ -99,8 +96,20 @@ class CoachUserContext {
   final int weeklyWorkouts;
   final double weeklyMli;
 
+  /// Ana Sayfa'daki "Antrenmana Başla"nın açacağı program günü.
+  final CoachProgramDaySummary? nextDay;
+
+  /// Bugün en az bir seans tamamlandı.
+  final bool trainedToday;
+
+  /// Haftalık program günleri bugünden önce bitti (bugün dinlenme günü).
+  final bool weekPlanDone;
+
   /// 6 ana bölgenin canlı toparlanma yüzdesi (0–100).
   final Map<MuscleRegion, int> regionReadiness;
+
+  /// 18 kompartımanın canlı toparlanma yüzdesi (0–100; kayıt yoksa 100).
+  final Map<MuscleCompartment, int> compartmentReadiness;
 
   /// Toparlanma modelinde kayıtlı yük var mı.
   final bool hasRecoveryData;
@@ -143,6 +152,32 @@ class CoachUserContext {
         for (final r in MuscleRegion.values)
           if ((regionReadiness[r] ?? 100) < threshold) r,
       ];
+
+  /// [day] gününün ana bölgeleri (yük payı en az %15, çoktan aza) ve
+  /// hazırlıkları. Hazırlık, bölgenin o gün gerçekten çalışan
+  /// kompartımanlarının en düşüğüdür: çekiş gününde yorgun bir bel, dinlenmiş
+  /// kanatları "hazır değil" göstermez.
+  List<({MuscleRegion region, int percent})> dayReadiness(
+    CoachProgramDaySummary day,
+  ) {
+    final totals = <MuscleRegion, double>{};
+    day.compartmentShares.forEach((c, w) {
+      totals[c.region] = (totals[c.region] ?? 0) + w;
+    });
+    final main = totals.entries.where((e) => e.value >= 0.15).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return [
+      for (final MapEntry(key: region, value: total) in main)
+        (
+          region: region,
+          percent: [
+            for (final c in region.compartments)
+              if ((day.compartmentShares[c] ?? 0) >= total * 0.2)
+                compartmentReadiness[c] ?? 100,
+          ].fold(100, (a, b) => a < b ? a : b),
+        ),
+    ];
+  }
 
   static String _num(double v) =>
       v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
@@ -199,6 +234,20 @@ class CoachUserContext {
       if (program.days.isNotEmpty) {
         lines.add('Program günleri: ${program.daysLine}');
       }
+      final next = nextDay;
+      if (next != null) {
+        final status = trainedToday
+            ? 'bugün antrenman yapıldı'
+            : weekPlanDone
+                ? 'haftalık plan bitti, bugün dinlenme günü'
+                : 'bugün';
+        final muscles = dayReadiness(next)
+            .map((r) => '${r.region.label} %${r.percent}')
+            .join(', ');
+        lines.add('Sıradaki program günü: ${next.name} ($status)'
+            '${muscles.isEmpty ? '' : ' · $muscles hazır'}'
+            '${next.firstExercise == null ? '' : ' · ilk hareket ${next.firstExercise}'}');
+      }
     }
 
     final body = [
@@ -249,6 +298,20 @@ class CoachUserContext {
         'aşağıdaki kullanıcı bağlamına, rütbesine, ortamına ve hedefine göre '
         'kişiselleştir. Toparlanma %80 ve üstü "Antrenmana Hazır" sayılır.',
       )
+      ..writeln()
+      ..writeln('YANIT BİÇİMİ')
+      ..writeln('1. İlk satır tek cümlelik net karar ya da öneri olsun; '
+          'yüzde veriyorsan aşağıdaki bağlamdan al. Örnek: "Bugün sırtın '
+          '%85 hazır, çekiş seansına doğrudan girebilirsin."')
+      ..writeln('2. Ardından en fazla 3 kısa madde yaz: önce somut ilk '
+          'adım, sonra gerekçe.')
+      ..writeln('3. Selamlama, giriş, soruyu tekrarlama ve genel motivasyon '
+          'cümlesi yazma; seçimi kullanıcıya bırakma, sen karar ver.')
+      ..writeln('4. Bugün için öneride sıradaki program gününü, o günün '
+          'kaslarının toparlanmasını ve rütbeyi esas al. %50 altındaki kası '
+          'çalıştırma; %50–79 arasında yükü hafiflet.')
+      ..writeln('5. Ağrıda o bölgeyi çalıştırma; keskin, eklemde ya da '
+          'geçmeyen ağrıda sağlık uzmanına yönlendir.')
       ..writeln()
       ..writeln('KULLANICI BAĞLAMI')
       ..write(toSummary(now));

@@ -251,10 +251,10 @@ void main() {
       container.read(coachChatProvider.notifier).send('Profilim');
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Efekan, senin hakkında bildiklerim'),
+        find.textContaining('Efekan, Orta rütbesindesin;'),
         findsOneWidget,
       );
-      expect(find.textContaining('Ana hedef: Güç & Beceri'), findsOneWidget);
+      expect(find.textContaining('haftada 2 gün, Güç & Beceri'), findsOneWidget);
     });
   });
 }

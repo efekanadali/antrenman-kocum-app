@@ -17,6 +17,7 @@ import 'package:calisthenics_app/presentation/providers/exercise_repository_prov
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/session_controls.dart';
 import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -284,8 +285,13 @@ class _CustomProgramDaySessionScreenState
 
   Future<SetEffortResult?> _askSetEffort(
     CustomProgramExercise exercise,
-    mli.Exercise mliExercise,
-  ) async {
+    mli.Exercise mliExercise, {
+    required int exerciseIndex,
+    required int setIndex,
+  }) async {
+    // Aynı hareketin önceki seti varsa değerleri bu sete taşınır.
+    T? previous<T>(List<List<T?>> values) =>
+        setIndex == 0 ? null : values[exerciseIndex][setIndex - 1];
     final initialLoad =
         _lastLoadByExercise[exercise.exerciseId] ??
         await loadLastLiftedWeightKg(exercise.exerciseId) ??
@@ -296,6 +302,9 @@ class _CustomProgramDaySessionScreenState
       exercise: mliExercise,
       isTimed: exercise.isTimed,
       targetValue: exercise.value,
+      valueEditable: true,
+      initialValue: previous(_actualValues),
+      initialExtraWeightKg: previous(_actualExtraWeights) ?? 0,
       profileBodyWeightKg: _profileBodyWeightKg,
       initialBodyWeightKg: _lastBodyWeightKg,
       initialLoadKg: initialLoad,
@@ -318,17 +327,21 @@ class _CustomProgramDaySessionScreenState
       return;
     }
     final activeExercise = day.exercises[index];
-    final targetValue = activeExercise.value;
     final exerciseDetail = _resolveExerciseDetail(activeExercise);
     final mliExercise = _buildMliExercise(activeExercise, exerciseDetail);
-    final effort = await _askSetEffort(activeExercise, mliExercise);
+    final effort = await _askSetEffort(
+      activeExercise,
+      mliExercise,
+      exerciseIndex: index,
+      setIndex: setIndex,
+    );
     if (!mounted || effort == null) {
       return;
     }
 
     final setEntry = effort.toWorkoutSet(isTimed: activeExercise.isTimed);
     final load = effort.loadKg;
-    if (load != null && load > 0) {
+    if (load != null) {
       _lastLoadByExercise[activeExercise.exerciseId] = load;
       unawaited(saveLastLiftedWeightKg(activeExercise.exerciseId, load));
     }
@@ -339,7 +352,7 @@ class _CustomProgramDaySessionScreenState
     );
 
     setState(() {
-      _actualValues[index][setIndex] = targetValue;
+      _actualValues[index][setIndex] = effort.actualValue;
       _actualRirs[index][setIndex] = effort.rir;
       _actualExtraWeights[index][setIndex] = effort.extraWeightKg;
       _actualBodyWeights[index][setIndex] = effort.bodyWeightKg;
@@ -371,40 +384,8 @@ class _CustomProgramDaySessionScreenState
 
   /// Set girilmişken çıkışta onay ister; onaylanırsa ekranı kapatır.
   Future<void> _confirmExit() async {
-    AppHaptics.warning();
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('session-exit-dialog'),
-        backgroundColor: AppColors.surface,
-        title: Text(
-          'Antrenmandan çıkmak istiyor musun?',
-          style: AppText.cardTitle,
-        ),
-        content: Text(
-          'Kaydedilmemiş setlerin silinecek.',
-          style: AppText.bodyMuted,
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('session-exit-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Çık'),
-          ),
-          FilledButton(
-            key: const ValueKey('session-exit-stay'),
-            onPressed: () => Navigator.of(context).pop(false),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: AppColors.onAccent,
-            ),
-            child: const Text('Devam Et'),
-          ),
-        ],
-      ),
-    );
-    if (leave == true && mounted) Navigator.pop(context);
+    final leave = await confirmSessionExit(context);
+    if (leave && mounted) Navigator.pop(context);
   }
 
   /// Tamamlanan setlerin toplamı: tekrarlı hareketlerde tekrar, süreli
@@ -462,7 +443,6 @@ class _CustomProgramDaySessionScreenState
         compartmentRir: _workoutCompartmentRir,
         totalReps: _completedTotal(day, timed: false),
         totalHoldSeconds: _completedTotal(day, timed: true),
-        autoSave: true,
       ),
     );
   }
@@ -609,16 +589,20 @@ class _CustomProgramDaySessionScreenState
         ? '—'
         : '${activeExercise.value} ${activeExercise.isTimed ? 'sn' : 'tekrar'}'
               '${activeExercise.loadKg != null ? ' · ${_formatKg(activeExercise.loadKg!)} kg' : ''}';
-    final nextLabel = activeExercise == null
-        ? 'Egzersiz bulunamadı'
-        : isWorkoutDone
-        ? 'Antrenman tamamlandı'
-        : _restRemainingSeconds > 0
-        ? 'Dinlenme ${_formatSeconds(_restRemainingSeconds)}'
-        : activeExercise.exerciseName;
-    final nextDetail = activeExercise == null
+    // Aktif setten sonra gelen: aynı hareketin sonraki seti ya da sonraki
+    // hareket.
+    final hasMoreSets =
+        activeExercise != null && activeSet < activeExercise.sets;
+    final nextExercise = hasMoreSets
+        ? activeExercise
+        : activeIndex + 1 < day.exercises.length
+        ? day.exercises[activeIndex + 1]
+        : null;
+    final nextLabel = nextExercise?.exerciseName ?? 'Bu son set';
+    final nextDetail = nextExercise == null
         ? ''
-        : '${activeExercise.sets} set · ${activeExercise.isTimed ? '${activeExercise.value} sn' : '${activeExercise.value} tekrar'}';
+        : '${hasMoreSets ? 'Set ${activeSet + 1} / ${nextExercise.sets}' : '${nextExercise.sets} set'}'
+              ' · ${nextExercise.value} ${nextExercise.isTimed ? 'sn' : 'tekrar'}';
     final restProgress = _restDurationSeconds == 0
         ? 0.0
         : (_restRemainingSeconds / _restDurationSeconds).clamp(0.0, 1.0);
@@ -781,37 +765,14 @@ class _CustomProgramDaySessionScreenState
               if (_restRemainingSeconds > 0) ...[
                 const SizedBox(height: AppSpace.md),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Text(
-                      'Dinlenme',
-                      style: AppText.caption.copyWith(color: AppColors.textMid),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
+                    Expanded(child: Text('Dinlenme', style: AppText.bodyMuted)),
                     Text(
                       _formatSeconds(_restRemainingSeconds),
-                      style: AppText.metricS.copyWith(fontSize: 15),
-                    ),
-                    const Spacer(),
-                    GestureDetector(
-                      onTap: () => _addRestSeconds(30),
-                      child: Text(
-                        '+30 sn',
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textHigh,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.lg),
-                    GestureDetector(
-                      onTap: _stopRestTimer,
-                      child: Text(
-                        'Bitir',
-                        style: AppText.caption.copyWith(
-                          color: AppColors.textHigh,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      key: const ValueKey('rest-remaining'),
+                      style: AppText.metricL,
                     ),
                   ],
                 ),
@@ -823,6 +784,8 @@ class _CustomProgramDaySessionScreenState
                   gap: 2,
                   color: AppColors.amber,
                 ),
+                const SizedBox(height: AppSpace.md),
+                RestControls(onAdd: _addRestSeconds, onSkip: _stopRestTimer),
               ],
               const SizedBox(height: AppSpace.md),
               PrimaryButton(

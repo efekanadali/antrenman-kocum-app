@@ -22,6 +22,7 @@ import 'package:calisthenics_app/presentation/providers/workout_history_provider
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/home_screen.dart';
+import 'package:calisthenics_app/presentation/screens/workout_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
 import 'package:flutter/material.dart';
@@ -42,11 +43,17 @@ class _Programs extends CustomProgramNotifier {
 class _MemoryHistory extends WorkoutHistoryStorage {
   final List<WorkoutSessionEntry> saved = [];
 
+  /// Doluysa kayıt bu tamamlanana kadar bekler (yavaş disk).
+  Completer<void>? gate;
+
   @override
   Future<List<WorkoutSessionEntry>> loadSessions() async => saved;
 
   @override
-  Future<void> saveSession(WorkoutSessionEntry entry) async => saved.add(entry);
+  Future<void> saveSession(WorkoutSessionEntry entry) async {
+    await gate?.future;
+    saved.add(entry);
+  }
 }
 
 class _MemorySummaries extends WorkoutSummaryStorage {
@@ -212,6 +219,40 @@ class _Env {
   }
 }
 
+/// Hareketler sekmesindeki gibi tek hareketlik seansı bir önceki ekranın
+/// üstünde açar.
+Future<_Env> _openSingle(WidgetTester tester, String exerciseId) async {
+  final env = _Env();
+  final exercise = FakeExerciseRepository.catalogExercises.firstWhere(
+    (e) => e.id == exerciseId,
+  );
+  await env.pump(
+    tester,
+    Builder(
+      builder: (context) => TextButton(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => WorkoutSessionScreen(exercise: exercise),
+          ),
+        ),
+        child: const Text('önceki ekran'),
+      ),
+    ),
+  );
+  await _tap(tester, find.text('önceki ekran'));
+  addTearDown(() => tester.pumpWidget(const SizedBox()));
+  return env;
+}
+
+String _field(WidgetTester tester, String key) => tester
+    .widget<TextField>(find.byKey(ValueKey('set_effort_${key}_field')))
+    .controller!
+    .text;
+
+Finder _step1(String key, {required bool plus}) =>
+    find.byKey(ValueKey('set_effort_${key}_${plus ? 'plus' : 'minus'}'));
+
 /// Seans ekranında sürekli animasyon/zamanlayıcı olduğundan pumpAndSettle
 /// yerine sabit adımlar kullanılır.
 Future<void> _step(WidgetTester tester) async {
@@ -308,6 +349,155 @@ void main() {
     });
   });
 
+  group('Tek hareketlik seanstan çıkış', () {
+    testWidgets('set yokken X sormadan kapatır', (tester) async {
+      await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.byTooltip('Kapat'));
+      expect(_exitDialog, findsNothing);
+      expect(find.byType(WorkoutSessionScreen), findsNothing);
+    });
+
+    testWidgets('set varken X ve geri tuşu onay ister; Devam Et setleri korur, '
+        'Çık kapatır', (tester) async {
+      await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      expect(find.textContaining('SET 2 /'), findsOneWidget);
+
+      await _tap(tester, find.byTooltip('Kapat'));
+      expect(_exitDialog, findsOneWidget);
+      expect(find.text('Kaydedilmemiş setlerin silinecek.'), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('session-exit-stay')));
+      expect(find.textContaining('SET 2 /'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await _step(tester);
+      expect(_exitDialog, findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('session-exit-confirm')));
+      expect(find.byType(WorkoutSessionScreen), findsNothing);
+      expect(find.text('önceki ekran'), findsOneWidget);
+    });
+  });
+
+  group('Akıllı set varsayılanı', () {
+    testWidgets('program: ilk set hedefle, sonraki set önceki setle açılır ve '
+        'yapılan tekrar kaydedilir', (tester) async {
+      final env = _Env();
+      await env.openSession(tester);
+      await _tap(tester, find.text('Seti Tamamla'));
+      expect(_field(tester, 'value'), '10');
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(_step1('value', plus: false));
+        await tester.pump();
+      }
+      await tester.tap(_step1('extra_weight', plus: true));
+      await tester.pump();
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+
+      await _tap(tester, find.text('Seti Tamamla'));
+      expect(_field(tester, 'value'), '7');
+      expect(_field(tester, 'extra_weight'), '2.5');
+      expect(find.text('Hedef: 10 tekrar'), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      expect(_richText(tester, 'summary-reps'), '14');
+    });
+
+    testWidgets('program: yeni harekete önceki hareketin tekrarı taşınmaz',
+        (tester) async {
+      final env = _Env();
+      await env.openSession(
+        tester,
+        exercises: [
+          _exercise('standard_push_up', 'Standard Push-up', value: 20),
+          _exercise('plank', 'Plank', value: 30, isTimed: true),
+        ],
+      );
+      await _completeSet(tester);
+      await _completeSet(tester);
+      await _tap(tester, find.text('Seti Tamamla'));
+      expect(_field(tester, 'value'), '30');
+      await tester.tap(_step1('value', plus: true));
+      await tester.pump();
+      expect(_field(tester, 'value'), '35');
+    });
+
+    testWidgets('tek hareket: ağırlık ve tekrar yuvarlanmadan taşınır',
+        (tester) async {
+      await _openSingle(tester, 'lat_pulldown');
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      await tester.enterText(
+        find.byKey(const ValueKey('set_effort_load_field')),
+        '41.25',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('set_effort_value_field')),
+        '9',
+      );
+      await tester.pump();
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      expect(_field(tester, 'load'), '41.25');
+      expect(_field(tester, 'value'), '9');
+    });
+  });
+
+  group('Dinlenme kontrolleri', () {
+    testWidgets('+15, +30 ve Atla ana butonun hemen üstündedir', (
+      tester,
+    ) async {
+      final env = _Env();
+      await env.openSession(tester);
+      await _completeSet(tester);
+      int remaining() {
+        final parts = tester
+            .widget<Text>(find.byKey(const ValueKey('rest-remaining')))
+            .data!
+            .split(':');
+        return int.parse(parts[0]) * 60 + int.parse(parts[1]);
+      }
+
+      final before = remaining();
+      await tester.tap(find.byKey(const ValueKey('rest-add-15')));
+      await tester.tap(find.byKey(const ValueKey('rest-add-30')));
+      await tester.pump();
+      expect(remaining(), before + 45);
+
+      final skip = tester.getRect(find.byKey(const ValueKey('rest-skip')));
+      expect(skip.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getRect(find.text('Seti Tamamla')).top - skip.bottom,
+        lessThan(40),
+      );
+      await _tap(tester, find.byKey(const ValueKey('rest-skip')));
+      expect(find.byKey(const ValueKey('rest-remaining')), findsNothing);
+    });
+
+    testWidgets('tek harekette de çalışır', (
+      tester,
+    ) async {
+      await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      await tester.tap(find.byKey(const ValueKey('rest-add-30')));
+      await tester.pump();
+      expect(find.textContaining(RegExp('^01:(29|30)')), findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('rest-skip')));
+      expect(find.byKey(const ValueKey('rest-skip')), findsNothing);
+    });
+
+    testWidgets('program seansı dinlenirken küçük ekrana sığar', (
+      tester,
+    ) async {
+      final env = _Env();
+      await env.openSession(tester);
+      await _completeSet(tester);
+      tester.view.physicalSize = const Size(320, 568);
+      await _step(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('rest-skip')), findsOneWidget);
+    });
+  });
+
   group('Bitir ve özet', () {
     testWidgets('set yokken Bitir kayıt oluşturmadan kapatır', (tester) async {
       final env = _Env();
@@ -395,27 +585,54 @@ void main() {
       expect(env.firestore.sessions, 1);
     });
 
-    testWidgets('tek hareketlik seans özeti elle kaydedilir', (tester) async {
-      final env = _Env();
-      await env.pump(
-        tester,
-        const WorkoutSummaryScreen(
-          args: WorkoutSummaryArgs(
-            exerciseName: 'Pull-up',
-            totalTime: Duration(minutes: 5),
-            setsCompleted: 3,
-            totalSets: 3,
-            totalLoad: 50,
-            muscleLoad: {'back': 50},
-            totalReps: 24,
-          ),
-        ),
+    testWidgets('tek hareketlik seans özet açılınca bir kez kaydedilir; geri '
+        'tuşu kaydı etkilemez', (tester) async {
+      final env = await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      // Hızlı çift dokunuş.
+      await tester.tap(find.text('BİTİR'));
+      await tester.tap(find.text('BİTİR'), warnIfMissed: false);
+      await _step(tester);
+
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+      expect(
+        env.pushed.where((r) => r.name == AppRoutes.workoutSummary),
+        hasLength(1),
       );
-      expect(env.history.saved, isEmpty);
-      expect(find.text('Tekrar Başlat'), findsNothing);
-      await _tap(tester, find.byKey(const ValueKey('summary-save')));
+      expect(find.text('Seansın kaydedildi'), findsOneWidget);
+      expect(find.text('Seansı Kaydet ve Bitir'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await _step(tester);
+      expect(env.history.saved.single.setsCompleted, 1);
+      expect(env.summaries.saved, hasLength(1));
+      expect(env.firestore.sessions, 1);
+    });
+
+    testWidgets('tek hareketlik seansta kayıt sürerken çıkılsa da tamamlanır',
+        (tester) async {
+      final env = await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.text('SETİ TAMAMLA'));
+      await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
+      final gate = env.history.gate = Completer<void>();
+      await _tap(tester, find.text('BİTİR'));
+      expect(find.text('Kaydediliyor'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      gate.complete();
+      await _step(tester);
       expect(env.history.saved, hasLength(1));
-      expect(find.text('ana sayfa'), findsOneWidget);
+      expect(env.summaries.saved, hasLength(1));
+    });
+
+    testWidgets('tek hareketlik seansta set yokken BİTİR kayıt oluşturmaz',
+        (tester) async {
+      final env = await _openSingle(tester, 'standard_pull_up');
+      await _tap(tester, find.text('BİTİR'));
+      expect(find.text('önceki ekran'), findsOneWidget);
+      expect(env.history.saved, isEmpty);
+      expect(env.firestore.sessions, 0);
     });
   });
 
@@ -454,8 +671,7 @@ void main() {
       await env.openSession(tester);
       await _completeSet(tester);
       haptics.clear();
-      // Dinlenme satırındaki "Bitir" dinlenmeyi atlar.
-      await _tap(tester, find.text('Bitir').first);
+      await _tap(tester, find.byKey(const ValueKey('rest-skip')));
       expect(haptics, ['selectionClick']);
       haptics.clear();
       await _completeSet(tester);

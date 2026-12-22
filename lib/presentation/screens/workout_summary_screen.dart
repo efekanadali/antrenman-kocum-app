@@ -34,7 +34,6 @@ class WorkoutSummaryArgs {
     this.averageRir,
     this.totalReps = 0,
     this.totalHoldSeconds = 0,
-    this.autoSave = false,
   });
 
   final String exerciseName;
@@ -57,10 +56,6 @@ class WorkoutSummaryArgs {
 
   /// Süreli (izometrik) setlerde tutulan toplam saniye.
   final int totalHoldSeconds;
-
-  /// Seans, özet açılır açılmaz kaydedilir; kullanıcının ayrıca kaydetmesi
-  /// gerekmez.
-  final bool autoSave;
 
   /// Kompartıman + bölge görünümü (eşlenemeyen `Genel` vb. korunur).
   MuscleLoadSnapshot get load => compartmentLoad.isNotEmpty
@@ -107,7 +102,7 @@ String workoutCongratsMessage({
   return 'Harika iş çıkardın $name! Planladığın tüm setleri tamamladın.';
 }
 
-enum _SaveStatus { idle, saving, saved, failed }
+enum _SaveStatus { saving, saved, failed }
 
 // ─── Screen ──────────────────────────────────────────────────────────────────
 class WorkoutSummaryScreen extends ConsumerStatefulWidget {
@@ -122,9 +117,9 @@ class WorkoutSummaryScreen extends ConsumerStatefulWidget {
 
 class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   final DateTime _completedAt = DateTime.now();
-  late _SaveStatus _status = widget.args.autoSave
-      ? _SaveStatus.saving
-      : _SaveStatus.idle;
+
+  /// Seans, özet açılır açılmaz kaydedilir; geri tuşuyla çıkılsa da kaybolmaz.
+  _SaveStatus _status = _SaveStatus.saving;
 
   // Yeniden denemede daha önce yazılan parça ikinci kez kaydedilmez.
   bool _firestoreSynced = false;
@@ -141,7 +136,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   }
 
   Future<void> _init() async {
-    if (widget.args.autoSave) await _persist();
+    await _persist();
     if (!mounted) return;
     try {
       final summaries = await ref
@@ -242,31 +237,11 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     if (mounted) setState(() => _status = result);
   }
 
-  /// Elle kaydetme ve yeniden deneme. Kayıt başarısızsa ekranda kalınır;
-  /// setler kaybolmaz.
-  Future<void> _save() async {
-    if (_status == _SaveStatus.saving) return;
+  /// Başarısız kaydı yeniden dener; setler o zamana kadar ekranda durur.
+  Future<void> _retry() async {
+    if (_status != _SaveStatus.failed) return;
     setState(() => _status = _SaveStatus.saving);
     await _persist();
-    if (!mounted || widget.args.autoSave || _status != _SaveStatus.saved) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            Icon(
-              Icons.check_circle_outline_rounded,
-              color: AppColors.emerald,
-              size: 18,
-            ),
-            const SizedBox(width: 10),
-            const Text('Seans kaydedildi'),
-          ],
-        ),
-      ),
-    );
-    _goHome(context);
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────
@@ -341,24 +316,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   }
 
   List<Widget> _buildActions() {
-    final leave = GhostButton(
-      key: const ValueKey('summary-discard'),
-      label: 'Kaydetmeden Çık',
-      icon: Icons.logout_rounded,
-      expand: true,
-      onPressed: () => _goHome(context),
-    );
     switch (_status) {
-      case _SaveStatus.idle:
-        return [
-          PrimaryButton(
-            key: const ValueKey('summary-save'),
-            label: 'Seansı Kaydet ve Bitir',
-            onPressed: _save,
-          ),
-          const SizedBox(height: AppSpace.sm),
-          leave,
-        ];
       case _SaveStatus.saving:
         return const [PrimaryButton(label: 'Kaydediliyor', onPressed: null)];
       case _SaveStatus.saved:
@@ -384,10 +342,16 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
           PrimaryButton(
             key: const ValueKey('summary-retry'),
             label: 'Tekrar Dene',
-            onPressed: _save,
+            onPressed: _retry,
           ),
           const SizedBox(height: AppSpace.sm),
-          leave,
+          GhostButton(
+            key: const ValueKey('summary-discard'),
+            label: 'Kaydetmeden Çık',
+            icon: Icons.logout_rounded,
+            expand: true,
+            onPressed: () => _goHome(context),
+          ),
         ];
     }
   }

@@ -135,8 +135,10 @@ Future<SetEffortResult?> showSetEffortSheet({
   required int targetValue,
   required double profileBodyWeightKg,
   bool valueEditable = false,
+  int? initialValue,
   double? initialBodyWeightKg,
   double? initialLoadKg,
+  double initialExtraWeightKg = 0,
   int defaultRir = 2,
 }) {
   return showModalBottomSheet<SetEffortResult>(
@@ -154,17 +156,37 @@ Future<SetEffortResult?> showSetEffortSheet({
       isTimed: isTimed,
       targetValue: targetValue,
       valueEditable: valueEditable,
+      initialValue: initialValue,
       profileBodyWeightKg: profileBodyWeightKg,
       initialBodyWeightKg: initialBodyWeightKg,
       initialLoadKg: initialLoadKg,
+      initialExtraWeightKg: initialExtraWeightKg,
       defaultRir: defaultRir,
     ),
   );
 }
 
-String _formatKg(double kg) {
-  if (kg == kg.roundToDouble()) return kg.toStringAsFixed(0);
-  return kg.toStringAsFixed(1);
+/// En fazla iki ondalık, gereksiz sıfırlar olmadan (60, 62.5, 41.25): bir
+/// sonraki sete taşınan ağırlık yuvarlanmaz.
+String _formatKg(double kg) => kg
+    .toStringAsFixed(2)
+    .replaceFirst(RegExp(r'\.?0+$'), '');
+
+/// `-` / `+` adımları.
+const double _loadStepKg = 2.5;
+const double _repStep = 1;
+const double _secondStep = 5;
+
+/// [value]'nun bir adım sonrası; [range] dışına çıkacaksa `null` (buton
+/// pasif). Boş alan 0 sayılır, aralık dışı bir giriş en yakın sınıra döner.
+@visibleForTesting
+double? steppedValue(double? value, double step, PhysiologicalRange range) {
+  final current = value ?? 0;
+  final next = current + step;
+  if (range.contains(next)) return next;
+  if (step > 0 && current < range.min) return range.min;
+  if (step < 0 && current > range.max) return range.max;
+  return null;
 }
 
 /// RIR / ağırlık giriş penceresi.
@@ -176,8 +198,10 @@ class SetEffortSheet extends StatefulWidget {
     required this.targetValue,
     required this.profileBodyWeightKg,
     this.valueEditable = false,
+    this.initialValue,
     this.initialBodyWeightKg,
     this.initialLoadKg,
+    this.initialExtraWeightKg = 0,
     this.defaultRir = 2,
   });
 
@@ -185,6 +209,9 @@ class SetEffortSheet extends StatefulWidget {
   final bool isTimed;
   final int targetValue;
   final bool valueEditable;
+
+  /// Tekrar / süre alanının ön dolgusu (önceki setin değeri); yoksa hedef.
+  final int? initialValue;
 
   /// Profil kilosu: dış ağırlıklı hareketlerde normalizasyon için doğrudan
   /// kullanılır.
@@ -195,6 +222,9 @@ class SetEffortSheet extends StatefulWidget {
 
   /// Dış ağırlık alanının ön dolgusu (son kullanılan ağırlık); yoksa boş.
   final double? initialLoadKg;
+
+  /// Kalistenik ek yük alanının ön dolgusu (önceki setin değeri).
+  final double initialExtraWeightKg;
   final int defaultRir;
 
   @override
@@ -204,7 +234,7 @@ class SetEffortSheet extends StatefulWidget {
 class _SetEffortSheetState extends State<SetEffortSheet> {
   late int _rir = widget.defaultRir;
   late final TextEditingController _valueController = TextEditingController(
-    text: widget.targetValue.toString(),
+    text: (widget.initialValue ?? widget.targetValue).toString(),
   );
   late final TextEditingController _loadController = TextEditingController(
     text: widget.initialLoadKg != null && widget.initialLoadKg! > 0
@@ -212,7 +242,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
         : '',
   );
   late final TextEditingController _extraController = TextEditingController(
-    text: '0',
+    text: _formatKg(widget.initialExtraWeightKg),
   );
   late final TextEditingController _bodyWeightController =
       TextEditingController(
@@ -381,25 +411,77 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
     );
   }
 
+  /// Değeri yazmadan, iki yanındaki büyük `-` / `+` butonlarıyla değiştirilen
+  /// sayı alanı.
+  Widget _stepperField({
+    required String key,
+    required TextEditingController controller,
+    required InputDecoration decoration,
+    required double step,
+    required PhysiologicalRange range,
+    bool decimal = true,
+  }) {
+    Widget button(double delta) {
+      final next = steppedValue(
+        parseDecimalInput(controller.text),
+        delta,
+        range,
+      );
+      return _StepButton(
+        key: ValueKey('${key}_${delta < 0 ? 'minus' : 'plus'}'),
+        icon: delta < 0 ? Icons.remove_rounded : Icons.add_rounded,
+        tooltip: '${delta < 0 ? '-' : '+'}${_formatKg(step)}',
+        onPressed: next == null
+            ? null
+            : () {
+                AppHaptics.step();
+                setState(() => controller.text = _formatKg(next));
+              },
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        button(-step),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: _numberField(
+            key: ValueKey('${key}_field'),
+            controller: controller,
+            decoration: decoration,
+            decimal: decimal,
+          ),
+        ),
+        const SizedBox(width: AppSpace.sm),
+        button(step),
+      ],
+    );
+  }
+
+  Widget _loadStepper({required String hint}) => _stepperField(
+    key: 'set_effort_load',
+    controller: _loadController,
+    step: _loadStepKg,
+    range: _loadRange,
+    decoration: _decoration(
+      'Kaldırılan ağırlık (kg)',
+      hint: hint,
+      helper: isTotalLoadHintExercise(widget.exercise.name)
+          ? 'Toplam kaldırılan ağırlık (kg): çift dambıl / kabloda '
+                'iki tarafın toplamı'
+          : null,
+      error: _loadError,
+    ),
+  );
+
   List<Widget> _loadFields() {
     final bwRatio = widget.exercise.bodyWeightRatio;
     final profileKg = widget.profileBodyWeightKg;
     switch (_mode) {
       case SetLoadMode.external:
         return [
-          _numberField(
-            key: const ValueKey('set_effort_load_field'),
-            controller: _loadController,
-            decoration: _decoration(
-              'Kaldırılan ağırlık (kg)',
-              hint: 'örn. 40',
-              helper: isTotalLoadHintExercise(widget.exercise.name)
-                  ? 'Toplam kaldırılan ağırlık (kg): çift dambıl / kabloda '
-                        'iki tarafın toplamı'
-                  : null,
-              error: _loadError,
-            ),
-          ),
+          _loadStepper(hint: 'örn. 40'),
           const SizedBox(height: AppSpace.sm),
           _InfoNote(
             'Profil kilosu (${profileKg.toStringAsFixed(1)} kg) ile '
@@ -408,19 +490,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
         ];
       case SetLoadMode.hybrid:
         return [
-          _numberField(
-            key: const ValueKey('set_effort_load_field'),
-            controller: _loadController,
-            decoration: _decoration(
-              'Kaldırılan ağırlık (kg)',
-              hint: 'örn. 60',
-              helper: isTotalLoadHintExercise(widget.exercise.name)
-                  ? 'Toplam kaldırılan ağırlık (kg): çift dambıl / kabloda '
-                        'iki tarafın toplamı'
-                  : null,
-              error: _loadError,
-            ),
-          ),
+          _loadStepper(hint: 'örn. 60'),
           const SizedBox(height: AppSpace.sm),
           _InfoNote(
             'Profil kilosunun %${(bwRatio * 100).round()}\'i '
@@ -439,9 +509,11 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
             ),
           ),
           const SizedBox(height: AppSpace.md),
-          _numberField(
-            key: const ValueKey('set_effort_extra_weight_field'),
+          _stepperField(
+            key: 'set_effort_extra_weight',
             controller: _extraController,
+            step: _loadStepKg,
+            range: PhysiologicalLimits.extraWeightKg,
             decoration: _decoration(
               'Ekstra ağırlık (kg)',
               hint: '0',
@@ -517,21 +589,26 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
               }),
             ),
             const SizedBox(height: AppSpace.xl),
+            ..._loadFields(),
+            // En sık değişen alan başparmağa en yakın yerde: Kaydet'in üstünde.
             if (widget.valueEditable) ...[
-              _numberField(
-                key: const ValueKey('set_effort_value_field'),
+              const SizedBox(height: AppSpace.lg),
+              _stepperField(
+                key: 'set_effort_value',
                 controller: _valueController,
+                step: isTimed ? _secondStep : _repStep,
+                range: _valueRange,
                 decimal: false,
                 decoration: _decoration(
                   isTimed
                       ? 'Tamamlanan süre (saniye)'
                       : 'Tamamlanan tekrar sayısı',
+                  helper: 'Hedef: ${widget.targetValue} '
+                      '${isTimed ? 'sn' : 'tekrar'}',
                   error: _valueError,
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
             ],
-            ..._loadFields(),
             const SizedBox(height: AppSpace.lg),
             const Hairline(),
             const SizedBox(height: AppSpace.md),
@@ -564,6 +641,38 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Terli parmakla da vurulabilen 56px kare adım butonu.
+class _StepButton extends StatelessWidget {
+  const _StepButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 24),
+      style: IconButton.styleFrom(
+        fixedSize: const Size(56, 56),
+        backgroundColor: AppColors.surfaceRaised,
+        foregroundColor: AppColors.textHigh,
+        disabledForegroundColor: AppColors.textMuted,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
       ),
     );

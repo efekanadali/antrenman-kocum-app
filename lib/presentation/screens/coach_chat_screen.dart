@@ -320,7 +320,23 @@ class _CoachBubble extends StatelessWidget {
                 'Koç',
                 padding: EdgeInsets.only(bottom: AppSpace.sm),
               ),
-              Text(reply.text, style: AppText.body),
+              Text(
+                reply.decision,
+                key: const ValueKey('coach-decision'),
+                style: AppText.cardTitle,
+              ),
+              for (final point in reply.points)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.sm),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('•', style: AppText.bodyMuted),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(child: Text(point, style: AppText.body)),
+                    ],
+                  ),
+                ),
               if (reply.regions.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.lg),
                 const SectionHeader(

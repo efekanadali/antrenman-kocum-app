@@ -73,7 +73,6 @@ final coachIntroReplyProvider = Provider.autoDispose<CoachReply>((ref) {
       .watch(coachAssistantServiceProvider)
       .personalGreeting(
         ref.watch(coachUserContextProvider),
-        DateTime.now(),
         withSuggestions: false,
       );
 });
@@ -106,11 +105,8 @@ class CoachChatMessage {
 /// gösterilir). Ekranda kişiselleştirilmiş [coachIntroReplyProvider] çizilir.
 const CoachReply kCoachIntroReply = CoachReply(
   intent: CoachIntent.greeting,
-  text: 'Merhaba, ben koç asistanın. Canlı toparlanma verini ve 80 hareketlik '
-      'kataloğu kullanarak bugün ne çalışacağını, sıfırdan nasıl '
-      'başlayacağını ve RIR, MLI gibi terimlerin ne anlama geldiğini '
-      'anlatabilirim. Yukarıdaki sorulardan birine dokun ya da kendi '
-      'sorunu yaz.',
+  decision: 'Merhaba, ben koç asistanın. Bugün ne çalışacağını sor, net bir '
+      'öneri vereyim.',
 );
 
 /// Koç sohbet geçmişi (uygulama açık kaldığı sürece korunur).

@@ -8,6 +8,7 @@ import 'package:calisthenics_app/data/repositories/fake_exercise_repository.dart
 import 'package:calisthenics_app/domain/models/exercise_database.dart';
 import 'package:calisthenics_app/domain/models/mli_models.dart' as mli;
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
+import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
 import 'package:calisthenics_app/presentation/screens/workout_session_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
@@ -89,6 +90,30 @@ void main() {
       expect(setLoadModeFor(1.0), SetLoadMode.bodyweight);
       expect(setLoadModeFor(0.88), SetLoadMode.hybrid);
     });
+  });
+
+  test('steppedValue sınırların dışına çıkmaz, bozuk girişi sınıra çeker', () {
+    const load = PhysiologicalLimits.externalLoadKg;
+    expect(steppedValue(40, 2.5, load), 42.5);
+    expect(steppedValue(null, 2.5, load), 2.5);
+    expect(steppedValue(null, -2.5, load), isNull);
+    expect(steppedValue(2.5, -2.5, load), isNull);
+    expect(steppedValue(500, 2.5, load), isNull);
+    expect(steppedValue(900, -2.5, load), 500);
+    expect(steppedValue(1, -1, PhysiologicalLimits.reps), isNull);
+  });
+
+  testWidgets('- / + butonları ağırlığı ve MLI önizlemesini günceller', (
+    tester,
+  ) async {
+    await _openSheet(tester, 'lat_pulldown', initialLoadKg: 40);
+    final before = _mliShown(tester);
+    await tester.tap(find.byKey(const ValueKey('set_effort_load_plus')));
+    await tester.pump();
+    expect(_mliShown(tester), isNot(before));
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(_result!.loadKg, 42.5);
   });
 
   testWidgets('Lat Pulldown (α_BW = 0): kaldırılan ağırlık alanı, vücut '
