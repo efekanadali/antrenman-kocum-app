@@ -3,8 +3,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart' as domain;
@@ -326,8 +326,6 @@ class _CustomProgramDaySessionScreenState
       return;
     }
 
-    HapticFeedback.selectionClick();
-
     final setEntry = effort.toWorkoutSet(isTimed: activeExercise.isTimed);
     final load = effort.loadKg;
     if (load != null && load > 0) {
@@ -356,6 +354,7 @@ class _CustomProgramDaySessionScreenState
     if (_isWorkoutComplete(day)) {
       _finishSession(day);
     } else {
+      AppHaptics.setCompleted();
       _startRestTimer();
     }
   }
@@ -372,6 +371,7 @@ class _CustomProgramDaySessionScreenState
 
   /// Set girilmişken çıkışta onay ister; onaylanırsa ekranı kapatır.
   Future<void> _confirmExit() async {
+    AppHaptics.warning();
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -421,6 +421,7 @@ class _CustomProgramDaySessionScreenState
   void _finishSession(CustomProgramDay day) {
     if (_finished) return;
     _finished = true;
+    AppHaptics.workoutCompleted();
     _workTimer?.cancel();
     _restTimer?.cancel();
 
@@ -475,7 +476,7 @@ class _CustomProgramDaySessionScreenState
     _restTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_restRemainingSeconds <= 1) {
         timer.cancel();
-        HapticFeedback.heavyImpact();
+        AppHaptics.restFinished();
         setState(() {
           _restRemainingSeconds = 0;
         });
@@ -490,7 +491,7 @@ class _CustomProgramDaySessionScreenState
 
   void _stopRestTimer() {
     _restTimer?.cancel();
-    HapticFeedback.heavyImpact();
+    AppHaptics.step();
     setState(() {
       _restRemainingSeconds = 0;
     });
@@ -500,6 +501,7 @@ class _CustomProgramDaySessionScreenState
     if (_restRemainingSeconds <= 0) {
       return;
     }
+    AppHaptics.step();
     setState(() {
       _restRemainingSeconds += seconds;
     });
@@ -554,6 +556,7 @@ class _CustomProgramDaySessionScreenState
                     inactiveColor: AppColors.hairlineStrong,
                     label: '${tempValue.toInt()} sn',
                     onChanged: (value) {
+                      AppHaptics.step();
                       setModalState(() {
                         tempValue = value;
                       });

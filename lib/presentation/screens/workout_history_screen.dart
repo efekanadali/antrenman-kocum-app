@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/core/utils/duration_format.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
@@ -433,12 +434,6 @@ class _WorkoutSessionCard extends StatelessWidget {
     return '${diff ~/ 7} hf önce';
   }
 
-  String _formatDuration(int seconds) {
-    final m = (seconds ~/ 60).toString().padLeft(2, '0');
-    final s = (seconds % 60).toString().padLeft(2, '0');
-    return '$m:$s dk';
-  }
-
   @override
   Widget build(BuildContext context) {
     final exerciseCount = session.exercisesDone.isNotEmpty
@@ -542,7 +537,9 @@ class _WorkoutSessionCard extends StatelessWidget {
                         // Süre Kapsülü
                         _NordicCapsule(
                           icon: Icons.timer_outlined,
-                          label: _formatDuration(session.durationSeconds),
+                          label: formatDurationLabel(
+                            Duration(seconds: session.durationSeconds),
+                          ),
                           accentColor: _nordicIce,
                         ),
 

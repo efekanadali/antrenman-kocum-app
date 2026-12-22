@@ -100,7 +100,7 @@ class _MyAppState extends ConsumerState<MyApp> {
     final theme = AppTheme.themeFor(palette);
 
     return MaterialApp(
-      title: 'Calisthenics App',
+      title: 'AntrenmanKoçum',
       theme: theme,
       darkTheme: theme,
       themeMode: palette.isDark ? ThemeMode.dark : ThemeMode.light,

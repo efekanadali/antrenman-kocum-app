@@ -24,6 +24,15 @@ class TrainingProfileNotifier extends Notifier<UserTrainingProfile?> {
   }
 
   Future<void> _loadFromStorage() async {
+    await _restore();
+    try {
+      ref.read(trainingProfileLoadedProvider.notifier).state = true;
+    } catch (_) {
+      // Yükleme bitmeden provider kapatıldı.
+    }
+  }
+
+  Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(kTrainingProfileStorageKey);
@@ -98,6 +107,9 @@ UserTrainingProfile migrateLegacyProfile(UserTrainingProfile profile) {
     lastTestedAt: profile.lastTestedAt,
   );
 }
+
+/// Kayıtlı profil okundu mu? Okunmadan "test yapılmadı" denmez.
+final trainingProfileLoadedProvider = StateProvider<bool>((ref) => false);
 
 final trainingProfileProvider =
     NotifierProvider<TrainingProfileNotifier, UserTrainingProfile?>(

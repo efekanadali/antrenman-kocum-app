@@ -1,6 +1,6 @@
 // lib/presentation/widgets/training_level_card.dart
 //
-// Profil sekmesindeki küçük seviye kartı: güncel derece rozeti, İtiş /
+// Profil sekmesindeki küçük seviye kartı: güncel rütbe arması, İtiş /
 // Çekiş / Core özeti ve "Testi Yenile" (test yoksa "Seviye Testini Yap").
 
 import 'package:flutter/material.dart';
@@ -29,7 +29,7 @@ class TrainingLevelCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(
-          'Antrenman seviyesi',
+          'Rütbe ve seviye testi',
           padding: const EdgeInsets.only(bottom: AppSpace.md),
           trailing: testedAt == null
               ? null
@@ -47,10 +47,10 @@ class TrainingLevelCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Seviyeni henüz ölçmedin', style: AppText.cardTitle),
+                Text('Rütbeni henüz ölçmedin', style: AppText.cardTitle),
                 const SizedBox(height: 4),
                 Text(
-                  'Şınav, barfiks ve plank ile 1 dakikada derecene bak; '
+                  'Şınav, barfiks ve plank ile 1 dakikada rütbene bak; '
                   'sana özel haftalık programı oluşturalım.',
                   style: AppText.caption,
                 ),

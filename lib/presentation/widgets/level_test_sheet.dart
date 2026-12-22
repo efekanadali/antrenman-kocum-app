@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:calisthenics_app/domain/data/exercise_training_tags.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/user_training_profile.dart';
 import 'package:calisthenics_app/domain/services/program_generator_service.dart';
@@ -445,7 +446,7 @@ class _LevelTestSheetState extends ConsumerState<LevelTestSheet> {
   }
 }
 
-/// Derece rozeti + İtiş / Çekiş / Core özeti (sonuç kartı ve Profil kartı).
+/// Rütbe arması + İtiş / Çekiş / Core özeti (sonuç kartı ve Profil kartı).
 class AthleteRankSummary extends StatelessWidget {
   const AthleteRankSummary({
     super.key,
@@ -470,10 +471,13 @@ class AthleteRankSummary extends StatelessWidget {
         children: [
           Row(
             children: [
-              RankBadge(
-                key: const ValueKey('training-rank-badge'),
-                rank: rank,
-                size: 84,
+              Entrance(
+                key: ValueKey('training-rank-entrance-${rank.name}'),
+                child: RankBadge(
+                  key: const ValueKey('training-rank-badge'),
+                  rank: rank,
+                  size: 84,
+                ),
               ),
               const SizedBox(width: AppSpace.lg),
               Expanded(
@@ -724,7 +728,12 @@ class _TestInput extends StatelessWidget {
   final AthleteRank rank;
   final ValueChanged<int> onChanged;
 
-  void _set(int next) => onChanged(next.clamp(0, max));
+  void _set(int next) {
+    final clamped = next.clamp(0, max);
+    if (clamped == value) return;
+    AppHaptics.step();
+    onChanged(clamped);
+  }
 
   @override
   Widget build(BuildContext context) {

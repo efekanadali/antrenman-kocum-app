@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/core/utils/enum_label.dart';
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
 import 'package:calisthenics_app/domain/enums/exercise_level.dart';
@@ -167,7 +167,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
           _restRunning = false;
         });
         _startWorkTimer();
-        HapticFeedback.heavyImpact();
+        AppHaptics.restFinished();
         if (mounted) {
           ScaffoldMessenger.of(
             context,
@@ -184,7 +184,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   void _stopRest() {
     _restTimer?.cancel();
-    HapticFeedback.heavyImpact();
+    AppHaptics.step();
     setState(() {
       _restRunning = false;
       _restRemaining = Duration.zero;
@@ -246,7 +246,6 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
       return;
     }
 
-    HapticFeedback.selectionClick();
     final setEntry = effort.toWorkoutSet(isTimed: _isTimed);
     final load = effort.loadKg;
     if (load != null && load > 0) {
@@ -261,11 +260,11 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
     });
 
     if (_completedSets < _totalSets) {
+      AppHaptics.setCompleted();
       _startRest();
       return;
     }
 
-    HapticFeedback.mediumImpact();
     _finishWorkout();
   }
 
@@ -315,6 +314,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                       seconds: seconds,
                       selected: _restPresetSeconds == seconds,
                       onTap: () {
+                        AppHaptics.step();
                         Navigator.pop(context);
                         setState(() {
                           _restPresetSeconds = seconds;
@@ -337,6 +337,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   }
 
   void _finishWorkout() {
+    if (_completedSets > 0) AppHaptics.workoutCompleted();
     _workTimer?.cancel();
     _restTimer?.cancel();
 

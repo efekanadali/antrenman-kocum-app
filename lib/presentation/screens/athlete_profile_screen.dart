@@ -13,6 +13,7 @@ import 'package:calisthenics_app/presentation/providers/user_name_provider.dart'
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/body_measurement_sheet.dart';
+import 'package:calisthenics_app/presentation/widgets/rank_chip.dart';
 
 /// Sporcu profili: gerçek profil (SharedPreferences) ve antrenman geçmişi
 /// (`workoutHistoryProvider`) verisinden yalnızca Ölçümler ve Rozetler.
@@ -199,12 +200,6 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
     return age < 0 ? null : age;
   }
 
-  static String _level(int totalWorkouts) {
-    if (totalWorkouts >= 60) return 'İleri Seviye';
-    if (totalWorkouts >= 15) return 'Orta Seviye';
-    return 'Başlangıç Seviyesi';
-  }
-
   static String _kg(double v) => '${v.toStringAsFixed(1)} kg';
 
   @override
@@ -270,7 +265,6 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
         children: [
           _ProfileHeaderCard(
             name: name,
-            level: _level(totalWorkouts),
             workouts: totalWorkouts,
             weight: _kg(_weightKg),
             height: '${_heightCm.round()} cm',
@@ -382,7 +376,6 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
 class _ProfileHeaderCard extends StatelessWidget {
   const _ProfileHeaderCard({
     required this.name,
-    required this.level,
     required this.workouts,
     required this.weight,
     required this.height,
@@ -390,7 +383,6 @@ class _ProfileHeaderCard extends StatelessWidget {
   });
 
   final String name;
-  final String level;
   final int workouts;
   final String weight;
   final String height;
@@ -431,11 +423,13 @@ class _ProfileHeaderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4.0),
                 Text(
-                  '$level • $workouts antrenman',
+                  '$workouts antrenman',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: AppColors.textMid),
                 ),
+                const SizedBox(height: 10.0),
+                const RankChip(key: ValueKey('athlete-rank')),
                 const SizedBox(height: 10.0),
                 Wrap(
                   spacing: 8,

@@ -25,6 +25,7 @@ import 'package:calisthenics_app/presentation/screens/home_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -229,6 +230,22 @@ Future<void> _completeSet(WidgetTester tester) async {
   await _tap(tester, find.byKey(const ValueKey('set_effort_save')));
 }
 
+/// Titreşim çağrılarını sırayla toplar.
+List<String> _recordHaptics(WidgetTester tester) {
+  final calls = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'HapticFeedback.vibrate') {
+      calls.add('${call.arguments}'.split('.').last);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return calls;
+}
+
 final _exitDialog = find.byKey(const ValueKey('session-exit-dialog'));
 final _finish = find.byKey(const ValueKey('session-finish'));
 
@@ -402,6 +419,72 @@ void main() {
     });
   });
 
+  group('Titreşimler', () {
+    testWidgets('set hafif, çıkış uyarısı güçlü, bitiş orta', (tester) async {
+      final haptics = _recordHaptics(tester);
+      final env = _Env();
+      await env.openSession(tester);
+      await _completeSet(tester);
+      expect(haptics, ['lightImpact']);
+
+      await _tap(tester, find.byTooltip('Kapat'));
+      expect(haptics.last, 'heavyImpact');
+      await _tap(tester, find.byKey(const ValueKey('session-exit-stay')));
+
+      haptics.clear();
+      await _tap(tester, _finish);
+      expect(haptics, ['mediumImpact']);
+    });
+
+    testWidgets('dinlenme kendiliğinden bitince orta', (tester) async {
+      final haptics = _recordHaptics(tester);
+      final env = _Env();
+      await env.openSession(tester);
+      await _completeSet(tester);
+      haptics.clear();
+      for (var i = 0; i < 61; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(haptics, ['mediumImpact']);
+    });
+
+    testWidgets('dinlenmeyi atlamak en hafif; son sette yalnızca bitiş titreşimi', (tester) async {
+      final haptics = _recordHaptics(tester);
+      final env = _Env();
+      await env.openSession(tester);
+      await _completeSet(tester);
+      haptics.clear();
+      // Dinlenme satırındaki "Bitir" dinlenmeyi atlar.
+      await _tap(tester, find.text('Bitir').first);
+      expect(haptics, ['selectionClick']);
+      haptics.clear();
+      await _completeSet(tester);
+      expect(haptics, ['mediumImpact']);
+    });
+  });
+
+  testWidgets('özet süreyi birimiyle tutarlı yazar', (tester) async {
+    for (final (seconds, label) in [(5, '5 sn'), (720, '12 dk'), (725, '12:05')]) {
+      final env = _Env();
+      await env.pump(
+        tester,
+        WorkoutSummaryScreen(
+          key: ValueKey(seconds),
+          args: WorkoutSummaryArgs(
+            exerciseName: 'Pull-up',
+            totalTime: Duration(seconds: seconds),
+            setsCompleted: 1,
+            totalSets: 1,
+            totalLoad: 50,
+            muscleLoad: const {'back': 50},
+          ),
+        ),
+      );
+      expect(_richText(tester, 'summary-duration'), label);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   group('workoutCongratsMessage', () {
     String message(int done, int streak) => workoutCongratsMessage(
       name: 'Efekan',
@@ -459,7 +542,9 @@ void main() {
       final env = _Env();
       await env.pump(tester, home, programs: () async => []);
       expect(find.text('Push Day'), findsNothing);
-      expect(find.text('Programını Oluştur'), findsOneWidget);
+      // Kart başlığı ve buton aynı yazımı kullanır.
+      expect(find.text('Programını Oluştur'), findsNWidgets(2));
+      expect(find.text('Programını oluştur'), findsNothing);
       expect(find.text('Antrenmana Başla'), findsNothing);
 
       await _tap(tester, start);

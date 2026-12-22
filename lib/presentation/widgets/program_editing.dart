@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/domain/enums/exercise_type.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
@@ -690,6 +691,13 @@ class _StepperRow extends StatelessWidget {
   final VoidCallback? onMinus;
   final VoidCallback? onPlus;
 
+  static VoidCallback? _stepped(VoidCallback? change) => change == null
+      ? null
+      : () {
+          AppHaptics.step();
+          change();
+        };
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -699,7 +707,7 @@ class _StepperRow extends StatelessWidget {
           Expanded(child: Text(label, style: AppText.bodyMuted)),
           IconButton(
             tooltip: 'Azalt',
-            onPressed: onMinus,
+            onPressed: _stepped(onMinus),
             icon: Icon(Icons.remove_rounded, color: AppColors.textHigh),
           ),
           SizedBox(
@@ -712,7 +720,7 @@ class _StepperRow extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Artır',
-            onPressed: onPlus,
+            onPressed: _stepped(onPlus),
             icon: Icon(Icons.add_rounded, color: AppColors.textHigh),
           ),
         ],

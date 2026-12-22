@@ -11,6 +11,7 @@ import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 import 'package:calisthenics_app/core/local_storage/workout_history_storage.dart';
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
+import 'package:calisthenics_app/core/utils/duration_format.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/muscle_load_snapshot.dart';
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
@@ -269,12 +270,6 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────
-  String _formatDuration(Duration d) {
-    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
-  }
-
   void _goHome(BuildContext context) {
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -403,16 +398,19 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     final hasSets = args.setsCompleted > 0;
     return Column(
       children: [
-        SegmentedRing(
-          value: args.totalSets > 0 ? args.setsCompleted / args.totalSets : 0,
-          size: 112,
-          strokeWidth: 8,
-          segments: args.totalSets.clamp(1, 30),
-          gapDegrees: 4,
-          child: Icon(
-            hasSets ? Icons.emoji_events_outlined : Icons.flag_outlined,
-            size: 40,
-            color: hasSets ? AppColors.ring : AppColors.textMuted,
+        Entrance(
+          key: const ValueKey('summary-entrance'),
+          child: SegmentedRing(
+            value: args.totalSets > 0 ? args.setsCompleted / args.totalSets : 0,
+            size: 112,
+            strokeWidth: 8,
+            segments: args.totalSets.clamp(1, 30),
+            gapDegrees: 4,
+            child: Icon(
+              hasSets ? Icons.emoji_events_outlined : Icons.flag_outlined,
+              size: 40,
+              color: hasSets ? AppColors.ring : AppColors.textMuted,
+            ),
           ),
         ),
         const SizedBox(height: AppSpace.lg),
@@ -446,6 +444,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
   // ── Metric Grid ─────────────────────────────────────────────────────────
   Widget _buildMetricGrid(int streak) {
     final args = widget.args;
+    final time = durationParts(args.totalTime);
     final metrics = <Widget>[
       MetricValue(
         key: const ValueKey('summary-sets'),
@@ -467,8 +466,9 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
           label: 'Statik süre',
         ),
       MetricValue(
-        value: _formatDuration(args.totalTime),
-        unit: args.totalTime.inHours > 0 ? 'sa' : 'dk',
+        key: const ValueKey('summary-duration'),
+        value: time.value,
+        unit: time.unit,
         label: 'Toplam süre',
       ),
       if (args.averageRir != null)

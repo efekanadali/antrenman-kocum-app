@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/presentation/providers/body_measurements_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
@@ -135,6 +136,7 @@ class _MeasurementSheetState extends State<_MeasurementSheet> {
   void _save() {
     final parsed = _parsed;
     if (parsed == null || !_isValid) {
+      AppHaptics.warning();
       setState(() => _error = _rangeError);
       return;
     }

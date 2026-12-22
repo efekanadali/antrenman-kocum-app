@@ -20,6 +20,7 @@ import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/program_editing.dart';
+import 'package:calisthenics_app/presentation/widgets/rank_chip.dart';
 import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
@@ -203,7 +204,7 @@ class _TodayPlan {
     final p = program;
     if (p == null) {
       return const HomeInsightData(
-        workoutTitle: 'Programını oluştur',
+        workoutTitle: 'Programını Oluştur',
         workoutFocus: 'Kısa seviye testiyle sana özel planını hazırla',
       );
     }
@@ -451,7 +452,16 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
           ),
           children: [
             _DashboardHeader(today: data.today, name: ref.watch(currentUserFirstNameProvider)),
-            const SizedBox(height: AppSpace.xxl),
+            const SizedBox(height: AppSpace.md),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: RankChip(
+                key: const ValueKey('home-rank'),
+                onTap: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.userProfile),
+              ),
+            ),
+            const SizedBox(height: AppSpace.lg),
             _TodayCard(
               workout: heroInsight,
               statuses: statuses,
@@ -589,6 +599,41 @@ class _DashboardHeader extends ConsumerWidget {
   }
 }
 
+/// Hero başlığı (en fazla 2 satır). En uzun kelime dar ekranda satıra
+/// sığmıyorsa kelime ortadan bölünmesin diye yazı o oranda küçülür.
+class _HeroTitle extends StatelessWidget {
+  const _HeroTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppText.heroTitle.copyWith(color: AppColors.onHero);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            // Her kelime ayrı satırda: genişlik en uzun kelimenindir.
+            text: title.replaceAll(' ', '\n'),
+            style: DefaultTextStyle.of(context).style.merge(style),
+          ),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final longest = painter.width + 1;
+        painter.dispose();
+        final scale = (constraints.maxWidth / longest).clamp(0.7, 1.0);
+        return Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: style.copyWith(fontSize: style.fontSize! * scale),
+        );
+      },
+    );
+  }
+}
+
 /// "Bugünün Antrenmanı" — iki temada da obsidyen, yüksek kontrastlı hero kart:
 /// beyaz Barlow başlık, sağda canlı segmentli toparlanma halkası ve tam
 /// genişlikte enerji gradyanlı "Antrenmana Başla" butonu.
@@ -706,14 +751,7 @@ class _TodayCard extends StatelessWidget {
                               color: AppColors.energyEnd,
                             ),
                             const SizedBox(height: AppSpace.md),
-                            Text(
-                              workout.workoutTitle,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.heroTitle.copyWith(
-                                color: AppColors.onHero,
-                              ),
-                            ),
+                            _HeroTitle(workout.workoutTitle),
                             const SizedBox(height: 6),
                             Text(
                               workout.workoutFocus,

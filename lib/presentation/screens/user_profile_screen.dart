@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
@@ -21,6 +22,7 @@ import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
+import 'package:calisthenics_app/presentation/widgets/rank_chip.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/training_level_card.dart';
 import 'package:calisthenics_app/presentation/widgets/user_name_sheet.dart';
@@ -373,6 +375,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   : null;
 
                               if (reps == null) {
+                                AppHaptics.warning();
                                 setDialogState(() {
                                   errorText = selectedIsTimed
                                       ? 'Rekor süresini yalnızca sayı olarak gir.'
@@ -386,11 +389,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     isTimed: selectedIsTimed,
                                   ).validate(reps.toDouble());
                               if (recordError != null) {
+                                AppHaptics.warning();
                                 setDialogState(() => errorText = recordError);
                                 return;
                               }
 
                               if (hasExtraWeight && extraWeight == null) {
+                                AppHaptics.warning();
                                 setDialogState(() {
                                   errorText =
                                       'Ekstra ağırlık değerini girmelisin (örnek: 12.5).';
@@ -403,6 +408,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         .validate(extraWeight)
                                   : null;
                               if (extraError != null) {
+                                AppHaptics.warning();
                                 setDialogState(() => errorText = extraError);
                                 return;
                               }
@@ -636,6 +642,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 controller.text.trim(),
                               );
                               if (parsed == null || parsed <= 0) {
+                                AppHaptics.warning();
                                 setDialogState(() {
                                   errorText = 'Geçerli bir değer gir.';
                                 });
@@ -958,7 +965,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
-/// Profil kimlik kartı: zümrüt halkalı avatar, gerçek ad, seviye ve
+/// Profil kimlik kartı: zümrüt halkalı avatar, gerçek ad, rütbe ve
 /// Antrenman / Toplam Süre / Seri metrik kutusu.
 class _ProfileHeroCard extends StatelessWidget {
   const _ProfileHeroCard({
@@ -990,12 +997,6 @@ class _ProfileHeroCard extends StatelessWidget {
 
   /// Ada dokununca ad düzenleme penceresini açar.
   final VoidCallback? onNameTap;
-
-  String get _level {
-    if (totalWorkouts >= 60) return 'İleri Seviye';
-    if (totalWorkouts >= 15) return 'Orta Seviye';
-    return 'Başlangıç Seviyesi';
-  }
 
   String get _initials {
     final parts = username
@@ -1138,9 +1139,7 @@ class _ProfileHeroCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            email != null && email!.isNotEmpty
-                ? '$_level · ${email!}'
-                : '$_level · Hibrit Antrenman',
+            email != null && email!.isNotEmpty ? email! : 'Hibrit Antrenman',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -1150,6 +1149,8 @@ class _ProfileHeroCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpace.md),
+          const RankChip(key: ValueKey('profile-rank'), onHero: true),
+          const SizedBox(height: AppSpace.sm),
           InkWell(
             key: const ValueKey('profile-weekly-target'),
             borderRadius: BorderRadius.circular(999),

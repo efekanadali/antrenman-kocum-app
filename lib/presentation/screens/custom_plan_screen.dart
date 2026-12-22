@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/core/utils/exercise_unit.dart';
 import 'package:calisthenics_app/domain/models/exercise.dart';
 import 'package:calisthenics_app/domain/enums/exercise_type.dart';
@@ -385,6 +386,7 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
 
   Future<void> _saveProgram() async {
     if (_daysCount == null || _days.isEmpty) {
+      AppHaptics.warning();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Önce gün sayısını seç.')),
       );
@@ -394,6 +396,7 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
     final hasExercises =
         _days.any((day) => day.exercises.isNotEmpty);
     if (!hasExercises) {
+      AppHaptics.warning();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Önce en az bir egzersiz ekle.')),
       );
@@ -1087,6 +1090,11 @@ class _StepperFieldState extends State<_StepperField> {
     super.dispose();
   }
 
+  void _step(int next) {
+    AppHaptics.step();
+    widget.onChanged(next);
+  }
+
   void _applyTypedValue(String text) {
     final parsed = int.tryParse(text);
     if (parsed == null) return;
@@ -1115,7 +1123,7 @@ class _StepperFieldState extends State<_StepperField> {
           _StepButton(
             icon: Icons.remove_rounded,
             onTap: value > widget.minValue
-                ? () => widget.onChanged(value - 1)
+                ? () => _step(value - 1)
                 : null,
           ),
           SizedBox(
@@ -1140,7 +1148,7 @@ class _StepperFieldState extends State<_StepperField> {
           _StepButton(
             icon: Icons.add_rounded,
             onTap: value < widget.maxValue
-                ? () => widget.onChanged(value + 1)
+                ? () => _step(value + 1)
                 : null,
           ),
         ],

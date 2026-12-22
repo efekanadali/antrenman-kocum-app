@@ -5,9 +5,9 @@
 // Kaydet butonunun üstünde setin üreteceği MLI canlı olarak gösterilir.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:calisthenics_app/core/utils/app_haptics.dart';
 import 'package:calisthenics_app/domain/models/mli_models.dart' as mli;
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
@@ -338,7 +338,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
     FocusManager.instance.primaryFocus?.unfocus();
     final result = _buildResult();
     if (result == null) {
-      HapticFeedback.heavyImpact();
+      AppHaptics.warning();
       return;
     }
     Navigator.pop(context, result);
@@ -490,7 +490,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                 return GestureDetector(
                   key: ValueKey('set_effort_rir_$rir'),
                   onTap: () {
-                    HapticFeedback.selectionClick();
+                    AppHaptics.step();
                     setState(() => _rir = rir);
                   },
                   child: AnimatedContainer(
@@ -550,10 +550,15 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
                 ),
                 const SizedBox(width: AppSpace.sm),
                 Expanded(
-                  child: PrimaryButton(
-                    key: const ValueKey('set_effort_save'),
-                    label: 'Kaydet',
-                    onPressed: result == null ? null : _save,
+                  // Pasif "Kaydet"e dokunuş: giriş kabul edilmedi titreşimi.
+                  child: GestureDetector(
+                    onTap: result == null ? AppHaptics.warning : null,
+                    excludeFromSemantics: true,
+                    child: PrimaryButton(
+                      key: const ValueKey('set_effort_save'),
+                      label: 'Kaydet',
+                      onPressed: result == null ? null : _save,
+                    ),
                   ),
                 ),
               ],
