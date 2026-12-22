@@ -105,7 +105,8 @@ class WorkoutSummaryStorage {
   }
 }
 
-int calculateStreakFromDates(List<DateTime> dates) {
+/// Bugün veya dün biten kesintisiz gün serisi; [now] yalnızca testler içindir.
+int calculateStreakFromDates(List<DateTime> dates, {DateTime? now}) {
   if (dates.isEmpty) return 0;
   final uniqueDays = dates
       .map((d) => DateTime(d.year, d.month, d.day))
@@ -113,9 +114,9 @@ int calculateStreakFromDates(List<DateTime> dates) {
       .toList()
     ..sort((a, b) => b.compareTo(a));
 
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final yesterday = today.subtract(const Duration(days: 1));
+  // Takvim günüyle geriye gidilir: yaz saati geçişinde gün 24 saat değildir.
+  final n = now ?? DateTime.now();
+  final yesterday = DateTime(n.year, n.month, n.day - 1);
 
   final latest = uniqueDays.first;
   if (latest.isBefore(yesterday)) {
@@ -128,7 +129,7 @@ int calculateStreakFromDates(List<DateTime> dates) {
   for (final day in uniqueDays) {
     if (day.isAtSameMomentAs(expectedDate)) {
       streak++;
-      expectedDate = expectedDate.subtract(const Duration(days: 1));
+      expectedDate = DateTime(day.year, day.month, day.day - 1);
     } else if (day.isAfter(expectedDate)) {
       continue;
     } else {

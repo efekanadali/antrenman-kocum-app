@@ -92,7 +92,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String _gender = 'Belirtilmedi';
   DateTime? _birthDate;
   List<PersonalRecordEntry> _personalRecords = const [];
-  int _syncedStreak = 0;
   int _syncedTotalWorkouts = 0;
   bool _isLinkingGoogle = false;
   final GlobalKey _settingsKey = GlobalKey();
@@ -141,7 +140,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
       if (!mounted) return;
       setState(() {
-        _syncedStreak = result['streak'] ?? localStreak;
         _syncedTotalWorkouts = result['totalWorkouts'] ?? localTotal;
       });
     } catch (_) {
@@ -151,6 +149,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _refreshSummaries() async {
     ref.invalidate(workoutHistoryProvider);
+    ref.invalidate(localWorkoutsProvider);
     await _syncUserStreakAndStats();
   }
 
@@ -789,6 +788,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final headerName = ref.watch(currentUserNameProvider);
 
     final historyAsync = ref.watch(workoutHistoryProvider);
+    // Seri ekranıyla aynı kayıtlardan hesaplanır.
+    final streak = calculateStreakFromDates([
+      for (final w in ref.watch(recordedWorkoutsProvider).valueOrNull ?? const [])
+        w.completedAt,
+    ]);
 
     return Scaffold(
       backgroundColor: _bgBottom,
@@ -878,10 +882,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             0,
                             (sum, s) => sum + s.durationSeconds,
                           ),
-                          streak:
-                              _syncedStreak > calculateWorkoutStreak(summaries)
-                              ? _syncedStreak
-                              : calculateWorkoutStreak(summaries),
+                          streak: streak,
                           targetWorkoutsPerWeek: _targetWorkoutsPerWeek,
                           lastWorkoutLabel: lastWorkoutRelativeLabel == '-'
                               ? lastWorkoutDateLabel

@@ -233,7 +233,10 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     } catch (_) {
       result = _SaveStatus.failed;
     }
-    if (mounted) setState(() => _status = result);
+    if (!mounted) return;
+    // Seri ekranı ve Profil yeni kaydı görsün.
+    ref.invalidate(localWorkoutsProvider);
+    setState(() => _status = result);
   }
 
   /// Başarısız kaydı yeniden dener; setler o zamana kadar ekranda durur.
