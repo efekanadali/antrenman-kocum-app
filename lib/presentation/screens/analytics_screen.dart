@@ -7,7 +7,6 @@ import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
-import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
@@ -519,7 +518,7 @@ class _MuscleDistributionCard extends StatelessWidget {
                 if (rank > 0) const SizedBox(height: AppSpace.lg),
                 _MuscleBar(
                   label: _muscleLabels[i],
-                  color: MuscleRegion.values[i].color,
+                  color: AppColors.ring,
                   fraction: max <= 0 ? 0 : data.muscleTotals[i] / max,
                   share: data.muscleTotals[i] / sum,
                   value: data.muscleTotals[i],
@@ -544,7 +543,6 @@ class _MuscleBar extends StatelessWidget {
 
   final String label;
 
-  /// Bölgenin atletik vurgu rengi ([MuscleRegionStyle]).
   final Color color;
   final double fraction;
   final double share;

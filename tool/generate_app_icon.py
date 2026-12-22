@@ -15,6 +15,7 @@ IOS = Path("ios/Runner/Assets.xcassets/AppIcon.appiconset")
 START, END = (0x23, 0x2A, 0x3A), (0x09, 0x0B, 0x10)
 WHITE, EMERALD = (255, 255, 255), (0x10, 0xB9, 0x81)
 VISIBLE = 72  # 108 birimlik tuvalin simgede görünen orta bölümü
+GAP = 1.8  # harf ile halter barı arasındaki boşluk
 S = 2048
 
 
@@ -24,6 +25,7 @@ def artwork() -> Image.Image:
     img = Image.composite(
         Image.new("RGB", (S, S), END), Image.new("RGB", (S, S), START), diagonal
     )
+    background = img.copy()
     draw = ImageDraw.Draw(img)
     k = S / VISIBLE
     offset = (108 - VISIBLE) / 2
@@ -43,6 +45,9 @@ def artwork() -> Image.Image:
             draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
 
     line([(36, 74), (54, 34), (72, 74)], 8.5, WHITE)
+    # Bar harfin önünden geçerken arada zemin görünür (boyanmış kontur değil).
+    top, bottom = (round((60 + d * (2.25 + GAP) - offset) * k) for d in (-1, 1))
+    img.paste(background.crop((0, top, S, bottom)), (0, top))
     line([(23.7, 60), (84.3, 60)], 4.5, EMERALD, caps=False)
     for x in (29.5, 78.5):
         line([(x, 53), (x, 67)], 4.5, EMERALD)

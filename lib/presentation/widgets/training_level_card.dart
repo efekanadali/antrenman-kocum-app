@@ -58,7 +58,7 @@ class TrainingLevelCard extends ConsumerWidget {
                 GhostButton(
                   key: const ValueKey('training-level-start'),
                   label: 'Seviye Testini Yap',
-                  icon: Icons.auto_awesome_outlined,
+                  icon: Icons.timer_outlined,
                   expand: true,
                   onPressed: () => showLevelTestSheet(context),
                 ),
@@ -126,7 +126,7 @@ class _NextRankProgress extends StatelessWidget {
     final focus = measured?.focus;
     final String caption;
     if (next == null) {
-      caption = 'En üst rütbedesin.';
+      caption = 'Üstünde başka rütbe yok.';
     } else if (focus == null) {
       caption = 'İlerlemeni görmek için mini testi yap.';
     } else {
@@ -142,7 +142,7 @@ class _NextRankProgress extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                next == null ? 'Rütbe zirvesi' : 'Sıradaki rütbe: ${next.label}',
+                next == null ? 'En üst rütbe' : 'Sıradaki rütbe: ${next.label}',
                 style: AppText.body.copyWith(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,

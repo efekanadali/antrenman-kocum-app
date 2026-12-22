@@ -550,7 +550,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
                                   color: isCompleted
                                       ? AppColors.emerald
                                       : isCurrent
-                                      ? AppColors.iceBlue
+                                      ? AppColors.textHigh
                                       : AppColors.surfaceSoft,
                                   borderRadius: BorderRadius.circular(999.0),
                                 ),

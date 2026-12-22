@@ -59,9 +59,9 @@ class AppPalette {
     required this.onHero,
     required this.onHeroMuted,
     required this.heroTrack,
-    required this.energyStart,
-    required this.energyEnd,
-    required this.onEnergy,
+    required this.heroCta,
+    required this.onHeroCta,
+    required this.streak,
     required this.showcaseHome,
     required this.showcaseGym,
   });
@@ -121,20 +121,22 @@ class AppPalette {
   /// Hero kart üzerindeki segmentli halkanın boş segment rengi.
   final Color heroTrack;
 
-  /// Enerji gradyanı (canlı mercan-kırmızı → turuncu): hero CTA.
-  final Color energyStart;
-  final Color energyEnd;
-  final Color onEnergy;
+  /// Hero kartın düz zümrüt CTA'sı ve üzerindeki koyu metin.
+  final Color heroCta;
+  final Color onHeroCta;
 
-  /// Hazır rutin vitrin kartı gradyanları (Ev: zümrüt-petrol,
-  /// Salon: lacivert-mercan), üç duraklı.
+  /// Antrenman serisi: turuncunun durum uyarıları dışındaki tek kullanımı.
+  final Color streak;
+
+  /// Hazır rutin kartlarının mat zemini (Ev: koyu zümrüt, Salon: grafit);
+  /// üç durak arasındaki ton farkı bilerek çok düşüktür.
   final List<Color> showcaseHome;
   final List<Color> showcaseGym;
 
   bool get isDark => brightness == Brightness.dark;
 
   /// Açık tema (varsayılan): tam beyaz zemin, #F8F9FA kartlar ve belirgin
-  /// 1px kenar, obsidyen CTA, zümrüt hazırlık ve mercan kas aktivasyonu.
+  /// 1px kenar, obsidyen CTA, zümrüt hazırlık ve kas aktivasyonu.
   static const AppPalette light = AppPalette(
     brightness: Brightness.light,
     background: Color(0xFFFFFFFF),
@@ -145,14 +147,14 @@ class AppPalette {
     accent: Color(0xFF111827),
     accentSoft: Color(0xFF374151),
     onAccent: Color(0xFFFFFFFF),
-    activation: Color(0xFFFF5533),
+    activation: Color(0xFF059669),
     onActivation: Color(0xFFFFFFFF),
     ring: Color(0xFF10B981),
     emerald: Color(0xFF10B981),
     emeraldSoft: Color(0xFF34D399),
     amber: Color(0xFFD97706),
     danger: Color(0xFFDC2626),
-    nordicIce: Color(0xFF0284C7),
+    nordicIce: Color(0xFF059669),
     textHigh: Color(0xFF0B0F19),
     textMid: Color(0xFF4B5563),
     textMuted: Color(0xFF6B7280),
@@ -183,15 +185,15 @@ class AppPalette {
     onHero: Color(0xFFFFFFFF),
     onHeroMuted: Color(0xFFA3A9B6),
     heroTrack: Color(0x2EFFFFFF),
-    energyStart: Color(0xFFE11D48),
-    energyEnd: Color(0xFFF97316),
-    onEnergy: Color(0xFFFFFFFF),
-    showcaseHome: [Color(0xFF021F1A), Color(0xFF065046), Color(0xFF0E7C7B)],
-    showcaseGym: [Color(0xFF0A1433), Color(0xFF1E2A5E), Color(0xFFE0573B)],
+    heroCta: Color(0xFF10B981),
+    onHeroCta: Color(0xFF090B10),
+    streak: Color(0xFFEA580C),
+    showcaseHome: [Color(0xFF12302A), Color(0xFF102A25), Color(0xFF0E2420)],
+    showcaseGym: [Color(0xFF20242C), Color(0xFF1B1F26), Color(0xFF171A20)],
   );
 
   /// Koyu tema: derin obsidyen zemin (#090B10), #131722 kart yüzeyleri,
-  /// ince #23293A çizgiler, atletik yeşil vurgu ve canlı-pastel marka tonları.
+  /// ince #23293A çizgiler, zümrüt vurgu ve canlı-pastel durum tonları.
   static const AppPalette dark = AppPalette(
     brightness: Brightness.dark,
     background: Color(0xFF090B10),
@@ -199,17 +201,17 @@ class AppPalette {
     surfaceRaised: Color(0xFF1A1F2D),
     hairline: Color(0xFF23293A),
     hairlineStrong: Color(0xFF30384C),
-    accent: Color(0xFFA3E635),
-    accentSoft: Color(0xFFBEF264),
+    accent: Color(0xFF10B981),
+    accentSoft: Color(0xFF34D399),
     onAccent: Color(0xFF090B10),
-    activation: Color(0xFFA3E635),
+    activation: Color(0xFF10B981),
     onActivation: Color(0xFF090B10),
-    ring: Color(0xFFA3E635),
+    ring: Color(0xFF10B981),
     emerald: Color(0xFF34D399),
     emeraldSoft: Color(0xFF6EE7B7),
     amber: Color(0xFFFBBF24),
     danger: Color(0xFFF87171),
-    nordicIce: Color(0xFF60A5FA),
+    nordicIce: Color(0xFF34D399),
     textHigh: Color(0xFFF3F5F8),
     textMid: Color(0xFF9CA3AF),
     textMuted: Color(0xFF6B7385),
@@ -232,7 +234,7 @@ class AppPalette {
     brandIndigo: Color(0xFF818CF8),
     brandAmber: Color(0xFFFBBF24),
     brandTeal: Color(0xFF2DD4BF),
-    navHighlight: Color(0xFFA3E635),
+    navHighlight: Color(0xFF10B981),
     tintAlpha: 0.18,
     heroSurface: Color(0xFF1A1F2C),
     heroSurfaceEnd: Color(0xFF0F121A),
@@ -240,11 +242,11 @@ class AppPalette {
     onHero: Color(0xFFFFFFFF),
     onHeroMuted: Color(0xFF9EA6B6),
     heroTrack: Color(0x26FFFFFF),
-    energyStart: Color(0xFFF43F5E),
-    energyEnd: Color(0xFFFB923C),
-    onEnergy: Color(0xFFFFFFFF),
-    showcaseHome: [Color(0xFF02201B), Color(0xFF065046), Color(0xFF0F8A87)],
-    showcaseGym: [Color(0xFF0A1433), Color(0xFF22306A), Color(0xFFEA6A4C)],
+    heroCta: Color(0xFF10B981),
+    onHeroCta: Color(0xFF090B10),
+    streak: Color(0xFFFB923C),
+    showcaseHome: [Color(0xFF12302A), Color(0xFF102A25), Color(0xFF0E2420)],
+    showcaseGym: [Color(0xFF20242C), Color(0xFF1B1F26), Color(0xFF171A20)],
   );
 }
 
@@ -254,10 +256,10 @@ class AppPalette {
 /// - Bölümler kalın çerçevelerle değil, 0.5px [hairline] çizgiler ve geniş
 ///   boşluklarla ayrılır.
 /// - [accent] yalnızca ana CTA butonlarında ve aktif/seçili öğelerde
-///   kullanılır (açık temada obsidyen, koyu temada atletik yeşil); üzerindeki
+///   kullanılır (açık temada obsidyen, koyu temada zümrüt); üzerindeki
 ///   metin/ikon her zaman [onAccent].
-/// - [activation] kas aktivasyonu / seçili kas (açıkta mercan, koyuda yeşil).
-/// - [ring] hazırlık halkası ve ilerleme (açıkta zümrüt, koyuda yeşil).
+/// - [activation] kas aktivasyonu / seçili kas (açıkta koyu zümrüt, koyuda zümrüt).
+/// - [ring] hazırlık halkası ve ilerleme (iki temada da zümrüt).
 /// - [emerald] / [amber] yalnızca durum (hazır / toparlanıyor) bildirir.
 class AppColors {
   AppColors._();
@@ -350,18 +352,11 @@ class AppColors {
   static Color get onHero => _p.onHero;
   static Color get onHeroMuted => _p.onHeroMuted;
   static Color get heroTrack => _p.heroTrack;
-  static Color get energyStart => _p.energyStart;
-  static Color get energyEnd => _p.energyEnd;
-  static Color get onEnergy => _p.onEnergy;
+  static Color get heroCta => _p.heroCta;
+  static Color get onHeroCta => _p.onHeroCta;
+  static Color get streak => _p.streak;
   static List<Color> get showcaseHome => _p.showcaseHome;
   static List<Color> get showcaseGym => _p.showcaseGym;
-
-  /// Hero CTA'nın enerji gradyanı (mercan-kırmızı → turuncu).
-  static LinearGradient get energyGradient => LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [_p.energyStart, _p.energyEnd],
-  );
 
   /// [color] tonunun yumuşak (pastel) zemin hali.
   static Color tint(Color color) => color.withValues(alpha: _p.tintAlpha);

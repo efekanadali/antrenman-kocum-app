@@ -441,7 +441,7 @@ class _CustomPlanScreenState extends ConsumerState<CustomPlanScreen> {
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Program başarıyla kaydedildi.')),
+      const SnackBar(content: Text('Program kaydedildi.')),
     );
 
     Navigator.pushNamedAndRemoveUntil(

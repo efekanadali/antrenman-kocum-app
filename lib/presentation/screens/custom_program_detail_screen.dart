@@ -35,7 +35,7 @@ class CustomProgramDetailScreen extends ConsumerWidget {
       return Icon(
         isFilled ? Icons.star_rounded : Icons.star_border_rounded,
         size: 15.0,
-        color: isFilled ? AppColors.amber : AppColors.textMuted,
+        color: isFilled ? AppColors.ring : AppColors.textMuted,
       );
     });
 

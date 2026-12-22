@@ -15,7 +15,6 @@ Color get _surfaceSoft => AppColors.surfaceSoft; // #181D24
 Color get _border => AppColors.border; // #1E232A
 Color get _volcanic => AppColors.accent; // #A3E635
 Color get _emerald => AppColors.emerald; // #10B981
-Color get _nordicIce => AppColors.nordicIce; // #38BDF8
 
 Color get _textPrimary => AppColors.textHigh; // #F1F5F9
 Color get _textSecondary => AppColors.textMid; // #94A3B8
@@ -342,7 +341,7 @@ class _HeaderOverviewCard extends StatelessWidget {
               icon: Icons.timer_outlined,
               value: _formatTotalTime(totalSeconds),
               label: 'Toplam Süre',
-              iconColor: _nordicIce,
+              iconColor: _textSecondary,
             ),
           ),
           Container(width: 1, height: 36, color: _border),
@@ -540,7 +539,7 @@ class _WorkoutSessionCard extends StatelessWidget {
                           label: formatDurationLabel(
                             Duration(seconds: session.durationSeconds),
                           ),
-                          accentColor: _nordicIce,
+                          accentColor: _textSecondary,
                         ),
 
                         // Seans / Egzersiz Sayısı Kapsülü

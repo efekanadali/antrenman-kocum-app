@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 
 /// Ana aksiyon butonu: hap (stadium) biçimli, dolu [AppColors.accent]
-/// (açıkta obsidyen, koyuda atletik yeşil); üzerindeki metin [AppColors.onAccent].
+/// (açıkta obsidyen, koyuda zümrüt); üzerindeki metin [AppColors.onAccent].
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -111,15 +111,15 @@ class GhostButton extends StatelessWidget {
   }
 }
 
-/// Hero kartların enerji CTA'sı: tam genişlikte, mercan-kırmızı → turuncu
-/// gradyanlı hap buton ([AppColors.energyGradient]).
-class EnergyButton extends StatelessWidget {
-  const EnergyButton({
+/// Obsidyen hero kartın CTA'sı: tam genişlikte, düz zümrüt hap buton
+/// ([AppColors.heroCta]) ve üzerinde koyu metin.
+class HeroButton extends StatelessWidget {
+  const HeroButton({
     super.key,
     required this.label,
     required this.onPressed,
     this.icon = Icons.play_arrow_rounded,
-    this.height = 56,
+    this.height = 54,
   });
 
   final String label;
@@ -135,40 +135,25 @@ class EnergyButton extends StatelessWidget {
       enabled: enabled,
       child: Opacity(
         opacity: enabled ? 1 : 0.5,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: const StadiumBorder(),
-            gradient: AppColors.energyGradient,
-            shadows: [
-              BoxShadow(
-                color: AppColors.energyStart.withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onPressed,
-              child: SizedBox(
-                width: double.infinity,
-                height: height,
-                child: Center(
-                  child: _ButtonContent(
-                    label: label,
-                    icon: icon,
-                    iconColor: AppColors.onEnergy,
-                    iconSize: 22,
-                    gap: AppSpace.sm,
-                    style: AppText.button.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.onEnergy,
-                      letterSpacing: 0.2,
-                    ),
+        child: Material(
+          color: AppColors.heroCta,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: SizedBox(
+              width: double.infinity,
+              height: height,
+              child: Center(
+                child: _ButtonContent(
+                  label: label,
+                  icon: icon,
+                  iconColor: AppColors.onHeroCta,
+                  iconSize: 22,
+                  gap: AppSpace.sm,
+                  style: AppText.button.copyWith(
+                    fontSize: 16,
+                    color: AppColors.onHeroCta,
                   ),
                 ),
               ),

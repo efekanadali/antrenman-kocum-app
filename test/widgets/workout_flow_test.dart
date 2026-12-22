@@ -25,6 +25,7 @@ import 'package:calisthenics_app/presentation/screens/home_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
+import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -717,6 +718,10 @@ void main() {
       for (final m in [message(6, 1), message(6, 4), message(2, 4)]) {
         expect(m, contains('Efekan'));
       }
+      for (final m in [for (final s in [1, 4]) ...[message(6, s), message(2, s)], message(0, 0)]) {
+        expect(m, isNot(contains('!')));
+        expect(m, isNot(contains('Harika')));
+      }
     });
   });
 
@@ -752,6 +757,16 @@ void main() {
 
       await _tap(tester, start);
       expect(openedSession(env).day.name, 'İkinci Gün');
+    });
+
+    testWidgets('referans notu akışta değil, (i) ile açılır', (tester) async {
+      final env = _Env();
+      await env.pump(tester, home);
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      expect(find.text(kRecoveryReferenceNote), findsNothing);
+
+      await _tap(tester, find.byKey(const ValueKey('home-recovery-info')));
+      expect(find.text(kRecoveryReferenceNote), findsOneWidget);
     });
 
     testWidgets('programı olmayana seviye testini açar', (tester) async {

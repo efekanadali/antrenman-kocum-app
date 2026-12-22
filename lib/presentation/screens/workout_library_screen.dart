@@ -562,10 +562,15 @@ class _RegionPill extends StatelessWidget {
           ),
           alignment: compact ? null : Alignment.center,
           decoration: BoxDecoration(
+            // Dikey bölge listesinde yalnızca seçili öğe dolu haptır.
             color: isSelected ? AppColors.accent : AppColors.surface,
             borderRadius: radius,
             border: Border.all(
-              color: isSelected ? AppColors.accent : AppColors.hairlineStrong,
+              color: isSelected
+                  ? AppColors.accent
+                  : compact
+                  ? AppColors.hairlineStrong
+                  : Colors.transparent,
               width: AppSpace.hairline,
             ),
           ),

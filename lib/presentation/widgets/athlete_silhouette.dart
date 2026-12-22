@@ -16,20 +16,15 @@ enum AthletePose {
 /// Kalın, yuvarlak uçlu uzuvlardan oluşan atletik vektör silüet.
 ///
 /// Şekil normalize bir koordinat düzleminde tanımlanır ve verilen alana
-/// oranı korunarak sığdırılır; arkada hız çizgileri ve eş merkezli halkalar
-/// gibi dekoratif öğeler soluk tonla çizilir.
+/// oranı korunarak sığdırılır; arka plan süslemesi yoktur.
 class AthleteSilhouettePainter extends CustomPainter {
   AthleteSilhouettePainter({
     required this.pose,
     required this.color,
-    this.decorColor,
   });
 
   final AthletePose pose;
   final Color color;
-
-  /// Dekoratif çizgi/halka rengi (varsayılan [color] %10).
-  final Color? decorColor;
 
   /// Pozun normalize tasarım alanı.
   Size get _canvas => switch (pose) {
@@ -39,9 +34,6 @@ class AthleteSilhouettePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final decor = decorColor ?? color.withValues(alpha: 0.10);
-    _paintDecor(canvas, size, decor);
-
     final design = _canvas;
     final scale = math.min(size.width / design.width, size.height / design.height);
     final dx = (size.width - design.width * scale) / 2;
@@ -74,26 +66,6 @@ class AthleteSilhouettePainter extends CustomPainter {
       path.lineTo(p.dx, p.dy);
     }
     canvas.drawPath(path, paint);
-  }
-
-  void _paintDecor(Canvas canvas, Size size, Color decor) {
-    final ring = Paint()
-      ..color = decor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final center = Offset(size.width * 0.55, size.height * 0.5);
-    for (var i = 1; i <= 3; i++) {
-      canvas.drawCircle(center, size.shortestSide * 0.26 * i, ring);
-    }
-    final speed = Paint()
-      ..color = decor
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 4; i++) {
-      final y = size.height * (0.22 + i * 0.17);
-      final x0 = size.width * (0.02 + (i.isEven ? 0 : 0.08));
-      canvas.drawLine(Offset(x0, y), Offset(x0 + size.width * 0.16, y), speed);
-    }
   }
 
   void _paintPushUp(Canvas canvas) {
@@ -193,5 +165,5 @@ class AthleteSilhouettePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(AthleteSilhouettePainter old) =>
-      old.pose != pose || old.color != color || old.decorColor != decorColor;
+      old.pose != pose || old.color != color;
 }

@@ -19,11 +19,11 @@ void main() {
     expect(AppSpace.hairline, 1.0);
   });
 
-  test('hero kart iki temada da koyu, CTA enerji gradyanlıdır', () {
+  test('hero kart iki temada da koyu, CTA düz zümrüttür', () {
     expect(AppPalette.light.heroSurface, const Color(0xFF16181D));
-    expect(AppPalette.light.energyStart, const Color(0xFFE11D48));
-    expect(AppPalette.light.energyEnd, const Color(0xFFF97316));
     for (final p in [AppPalette.light, AppPalette.dark]) {
+      expect(p.heroCta, const Color(0xFF10B981));
+      expect(p.ring, const Color(0xFF10B981));
       expect(p.heroSurface.computeLuminance(), lessThan(0.05));
       expect(p.showcaseHome.length, 3);
       expect(p.showcaseGym.length, 3);

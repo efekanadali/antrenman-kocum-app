@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
 
-/// Ana Sayfa toparlanma bölümünün altındaki referans notu.
+/// Ana Sayfa hazırlık göstergesindeki (i) ile açılan referans notu.
 const String kRecoveryReferenceNote =
     'Hesaplamalar sağlıklı yetişkin popülasyon ortalamalarına dayalı referans '
     'değerlerdir; uyku, beslenme ve antrenman geçmişine göre bireysel '
@@ -19,6 +19,58 @@ const String kRecoveryReferenceNote =
 const String kCoachReferenceNote =
     'Öneriler canlı toparlanma verileriniz ve genel fizyolojik referans '
     'değerler baz alınarak sunulur.';
+
+/// Hazırlık yüzdesinin yanındaki (i): [kRecoveryReferenceNote] metnini kısa
+/// bir alt pencerede gösterir.
+Future<void> showRecoveryReferenceSheet(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (_) => SafeArea(
+      child: SingleChildScrollView(
+        key: const ValueKey('recovery-reference-sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.page,
+          AppSpace.md,
+          AppSpace.page,
+          AppSpace.xxl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SheetHandle(),
+            const SizedBox(height: AppSpace.xl),
+            Text(
+              'Hazırlık yüzdesi hakkında',
+              style: AppText.pageTitle.copyWith(fontSize: 22),
+            ),
+            const SizedBox(height: AppSpace.md),
+            Text(kRecoveryReferenceNote, style: AppText.bodyMuted),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _SheetHandle extends StatelessWidget {
+  const _SheetHandle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 36,
+        height: 4,
+        decoration: BoxDecoration(
+          color: AppColors.hairlineStrong,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+  }
+}
 
 /// "Bilimsel Model ve Referanslar" alt penceresini açar.
 Future<void> showScientificModelSheet(BuildContext context) {
@@ -54,16 +106,7 @@ class ScientificModelSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.hairlineStrong,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const _SheetHandle(),
             const SizedBox(height: AppSpace.xl),
             Text(
               trUpper('Metodoloji'),

@@ -6,12 +6,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:pathData="M36,74 L54,34 L72,74"
-        android:strokeWidth="8.5"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    <!-- Harf, halter barının üstünde ve altında 1.8 birim boşlukla kesilir. -->
+    <group>
+        <clip-path android:pathData="M0,0 H108 V55.95 H0 Z M0,64.05 H108 V108 H0 Z" />
+        <path
+            android:pathData="M36,74 L54,34 L72,74"
+            android:strokeWidth="8.5"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
     <path
         android:pathData="M23.7,60 L84.3,60"
         android:strokeWidth="4.5"

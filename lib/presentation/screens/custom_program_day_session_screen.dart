@@ -782,7 +782,7 @@ class _CustomProgramDaySessionScreenState
                   segments: 30,
                   height: 4,
                   gap: 2,
-                  color: AppColors.amber,
+                  color: AppColors.ring,
                 ),
                 const SizedBox(height: AppSpace.md),
                 RestControls(onAdd: _addRestSeconds, onSkip: _stopRestTimer),

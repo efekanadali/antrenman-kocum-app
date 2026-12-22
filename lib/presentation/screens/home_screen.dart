@@ -474,11 +474,6 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
               statuses: statuses,
               weeklyTarget: plan.programDays > 0 ? plan.programDays : 3,
             ),
-            const ReferenceNote(
-              kRecoveryReferenceNote,
-              key: ValueKey('home-recovery-reference-note'),
-              padding: EdgeInsets.fromLTRB(4, AppSpace.md, 4, 0),
-            ),
             const SizedBox(height: AppSpace.xl),
             _AnalysisCard(data: data),
             const SizedBox(height: AppSpace.xl),
@@ -559,9 +554,6 @@ class _DashboardHeader extends ConsumerWidget {
           label: 'Koç Asistanı',
           icon: Icons.forum_outlined,
           height: 36,
-          backgroundColor: AppColors.tint(AppColors.brandTeal),
-          borderColor: AppColors.brandTeal.withValues(alpha: 0.35),
-          iconColor: AppColors.brandTeal,
           onPressed: () => Navigator.of(context).pushNamed(AppRoutes.coachChat),
         ),
         const SizedBox(width: 6),
@@ -636,7 +628,7 @@ class _HeroTitle extends StatelessWidget {
 
 /// "Bugünün Antrenmanı" — iki temada da obsidyen, yüksek kontrastlı hero kart:
 /// beyaz Barlow başlık, sağda canlı segmentli toparlanma halkası ve tam
-/// genişlikte enerji gradyanlı "Antrenmana Başla" butonu.
+/// genişlikte düz zümrüt "Antrenmana Başla" butonu.
 class _TodayCard extends StatelessWidget {
   const _TodayCard({
     required this.workout,
@@ -658,180 +650,68 @@ class _TodayCard extends StatelessWidget {
     final readiness = statuses.isEmpty
         ? 1.0
         : statuses.fold<double>(0, (a, s) => a + s.progress) / statuses.length;
-    final readinessStatus = RecoveryReadiness.fromProgress(readiness);
-    final statusColor = readinessStatus.color;
-    final percent = (readiness * 100).round();
 
     final radius = BorderRadius.circular(AppRadius.card + 8);
     return DecoratedBox(
       key: const ValueKey('home-hero-card'),
       decoration: BoxDecoration(
         borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
-        ),
+        color: AppColors.heroSurface,
         border: Border.all(
           color: AppColors.heroBorder,
           width: AppSpace.hairline,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.isDark
-                ? AppColors.shadow
-                : AppColors.heroSurface.withValues(alpha: 0.28),
-            blurRadius: 30,
-            offset: const Offset(0, 14),
-          ),
-        ],
       ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: Stack(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xxl,
+          AppSpace.xxl,
+          AppSpace.xxl,
+          AppSpace.xl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Toparlanma durumuna göre üst köşe ışıltısı (Hazır/Kısmi/Dinlenme).
-            Positioned(
-              top: -140,
-              right: -120,
-              width: 320,
-              height: 320,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  key: const ValueKey('home-readiness-glow'),
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      colors: [
-                        statusColor.withValues(alpha: 0.30),
-                        statusColor.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Alt köşeden sızan enerji tonu.
-            Positioned(
-              bottom: -150,
-              left: -110,
-              width: 300,
-              height: 300,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      colors: [
-                        AppColors.energyStart.withValues(alpha: 0.18),
-                        AppColors.energyStart.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.xxl,
-                AppSpace.xxl,
-                AppSpace.xxl,
-                AppSpace.xl,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _HeroTag(
-                              label: trUpper(workout.tag),
-                              color: AppColors.energyEnd,
-                            ),
-                            const SizedBox(height: AppSpace.md),
-                            _HeroTitle(workout.workoutTitle),
-                            const SizedBox(height: 6),
-                            Text(
-                              workout.workoutFocus,
-                              style: AppText.body.copyWith(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.onHeroMuted,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        trUpper(workout.tag),
+                        style: AppText.sectionLabel.copyWith(
+                          color: AppColors.onHeroMuted,
                         ),
                       ),
-                      const SizedBox(width: AppSpace.md),
-                      Semantics(
-                        label: 'Hazırlık yüzde $percent, '
-                            '${readinessStatus.label}',
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SegmentedRing(
-                              value: readiness,
-                              size: 96,
-                              strokeWidth: 7,
-                              segments: 24,
-                              gapDegrees: 4,
-                              color: statusColor,
-                              trackColor: AppColors.heroTrack,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '%$percent',
-                                    style: AppText.metricM.copyWith(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.onHero,
-                                      height: 1,
-                                    ),
-                                  ),
-                                  Text(
-                                    trUpper('hazır'),
-                                    style: AppText.sectionLabel.copyWith(
-                                      fontSize: 10,
-                                      color: statusColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: AppSpace.sm),
-                            SizedBox(
-                              width: 104,
-                              child: Text(
-                                readinessStatus.label,
-                                key: const ValueKey('home-readiness-status'),
-                                textAlign: TextAlign.center,
-                                style: AppText.caption.copyWith(
-                                  fontSize: 11.5,
-                                  color: statusColor,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
+                      const SizedBox(height: AppSpace.md),
+                      _HeroTitle(workout.workoutTitle),
+                      const SizedBox(height: 6),
+                      Text(
+                        workout.workoutFocus,
+                        style: AppText.body.copyWith(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.onHeroMuted,
                         ),
                       ),
                     ],
                   ),
-                  if (mostFatigued != null) ...[
-                    const SizedBox(height: AppSpace.md),
-                    _HeroFatigueChip(status: mostFatigued),
-                  ],
-                  const SizedBox(height: AppSpace.xl),
-                  EnergyButton(
-                    key: const ValueKey('home-start-workout'),
-                    label: actionLabel,
-                    onPressed: onAction,
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                _ReadinessGauge(readiness: readiness),
+              ],
+            ),
+            if (mostFatigued != null) ...[
+              const SizedBox(height: AppSpace.md),
+              _HeroFatigueLine(status: mostFatigued),
+            ],
+            const SizedBox(height: AppSpace.xl),
+            HeroButton(
+              key: const ValueKey('home-start-workout'),
+              label: actionLabel,
+              onPressed: onAction,
             ),
           ],
         ),
@@ -840,70 +720,109 @@ class _TodayCard extends StatelessWidget {
   }
 }
 
-/// Hero kart üzerindeki küçük, renkli noktalı Barlow etiket.
-class _HeroTag extends StatelessWidget {
-  const _HeroTag({required this.label, required this.color});
+/// Hazırlık halkası ve durumu. Dokununca hesaplamanın dayandığı referans
+/// notunu açar; alttaki (i) ikonu bunu belli eder.
+class _ReadinessGauge extends StatelessWidget {
+  const _ReadinessGauge({required this.readiness});
 
-  final String label;
-  final Color color;
+  final double readiness;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = RecoveryReadiness.fromProgress(readiness);
+    final color = status.color;
+    final percent = (readiness * 100).round();
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Hazırlık yüzde $percent, ${status.label}. Hesaplama bilgisini aç',
+      excludeSemantics: true,
+      onTap: () => showRecoveryReferenceSheet(context),
+      child: GestureDetector(
+        key: const ValueKey('home-recovery-info'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showRecoveryReferenceSheet(context),
+        child: SizedBox(
+          width: 116,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SegmentedRing(
+                value: readiness,
+                size: 96,
+                strokeWidth: 7,
+                segments: 24,
+                gapDegrees: 4,
+                color: color,
+                trackColor: AppColors.heroTrack,
+                child: Text(
+                  '%$percent',
+                  style: AppText.metricM.copyWith(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.onHero,
+                    height: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      status.label,
+                      key: const ValueKey('home-readiness-status'),
+                      style: AppText.caption.copyWith(
+                        fontSize: 11.5,
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.info_outline_rounded,
+                      size: 14,
+                      color: AppColors.onHeroMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// En yorgun bölgenin hero kart üzerindeki tek satırlık durumu.
+class _HeroFatigueLine extends StatelessWidget {
+  const _HeroFatigueLine({required this.status});
+
+  final _RegionStatus status;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-        ),
+        StatusDot(color: RecoveryReadiness.fromProgress(status.progress).color),
         const SizedBox(width: AppSpace.sm),
-        Text(
-          label,
-          style: AppText.sectionLabel.copyWith(color: AppColors.onHeroMuted),
+        Expanded(
+          child: Text(
+            '${status.region.label} toparlanıyor · '
+            '%${(status.progress * 100).round()}',
+            style: AppText.caption.copyWith(color: AppColors.onHeroMuted),
+          ),
         ),
       ],
     );
   }
 }
 
-/// En yorgun bölgenin hero kart üzerindeki yarı saydam hap etiketi.
-class _HeroFatigueChip extends StatelessWidget {
-  const _HeroFatigueChip({required this.status});
-
-  final _RegionStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = RecoveryReadiness.fromProgress(status.progress).color;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.onHero.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.onHero.withValues(alpha: 0.10)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          StatusDot(color: color),
-          const SizedBox(width: 6),
-          Text(
-            '${status.region.label} toparlanıyor · '
-            '%${(status.progress * 100).round()}',
-            style: AppText.caption.copyWith(
-              color: AppColors.onHero,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Hero kartın altındaki 3'lü kompakt özet şeridi: Son Yük (MLI),
-/// Bölge Hazır ve Haftalık Görev (+ seri).
+/// Hero kartın altındaki tek özet kartı: ince dikey ayraçlarla üç sütun
+/// (Son yük, Bölge hazır, Haftalık görev + seri).
 class _SummaryStrip extends StatelessWidget {
   const _SummaryStrip({
     required this.data,
@@ -926,136 +845,112 @@ class _SummaryStrip extends StatelessWidget {
         )
         .length;
     final lastLoad = data.lastLoad;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _StatTile(
-              key: const ValueKey('home-stat-last-load'),
-              icon: Icons.bolt_outlined,
-              color: AppColors.brandCoral,
-              value: lastLoad == null ? '—' : lastLoad.round().toString(),
-              unit: lastLoad == null ? null : 'MLI',
-              label: 'Son yük',
+    return AppSurface(
+      key: const ValueKey('home-summary-strip'),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _StatColumn(
+                key: const ValueKey('home-stat-last-load'),
+                value: lastLoad == null ? '—' : lastLoad.round().toString(),
+                unit: lastLoad == null ? null : ' MLI',
+                label: 'Son yük',
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpace.sm + 2),
-          Expanded(
-            child: _StatTile(
-              key: const ValueKey('home-stat-ready'),
-              icon: Icons.accessibility_new_outlined,
-              color: AppColors.brandEmerald,
-              value: '$readyCount',
-              unit: '/${statuses.length}',
-              label: 'Bölge hazır',
-              valueColor: readyCount == statuses.length
-                  ? AppColors.emerald
-                  : null,
+            const Hairline.vertical(),
+            Expanded(
+              child: _StatColumn(
+                key: const ValueKey('home-stat-ready'),
+                value: '$readyCount',
+                unit: '/${statuses.length}',
+                label: 'Bölge hazır',
+              ),
             ),
-          ),
-          const SizedBox(width: AppSpace.sm + 2),
-          Expanded(
-            child: _StatTile(
-              key: const ValueKey('home-stat-weekly'),
-              icon: Icons.local_fire_department_outlined,
-              color: AppColors.brandAmber,
-              value: '${data.activeDays}',
-              unit: '/$weeklyTarget',
-              label: 'Haftalık görev',
-              badge: data.streak > 0 ? '${data.streak} gün seri' : null,
+            const Hairline.vertical(),
+            Expanded(
+              child: _StatColumn(
+                key: const ValueKey('home-stat-weekly'),
+                value: '${data.activeDays}',
+                unit: '/$weeklyTarget',
+                label: 'Haftalık görev',
+                streak: data.streak,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
+class _StatColumn extends StatelessWidget {
+  const _StatColumn({
     super.key,
-    required this.icon,
-    required this.color,
     required this.value,
     required this.label,
     this.unit,
-    this.valueColor,
-    this.badge,
+    this.streak = 0,
   });
 
-  final IconData icon;
-  final Color color;
   final String value;
   final String? unit;
   final String label;
-  final Color? valueColor;
-  final String? badge;
+
+  /// 0'dan büyükse etiketin altında seri satırı gösterilir.
+  final int streak;
 
   @override
   Widget build(BuildContext context) {
-    return AppSurface(
-      radius: AppRadius.card + 2,
-      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+    Widget fit(Widget child) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: child,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TintedIconBox(
-            icon: icon,
-            color: color,
-            size: 30,
-            iconSize: 17,
-            radius: 9,
-          ),
-          const SizedBox(height: AppSpace.md),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
+          fit(
+            Text.rich(
               TextSpan(
                 children: [
                   TextSpan(
                     text: value,
                     style: AppText.metricM.copyWith(
-                      fontSize: 30,
+                      fontSize: 28,
                       fontWeight: FontWeight.w800,
                       height: 1,
-                      color: valueColor,
                     ),
                   ),
-                  if (unit != null)
-                    TextSpan(
-                      text: unit == 'MLI' ? ' $unit' : unit,
-                      style: AppText.unit,
-                    ),
+                  if (unit != null) TextSpan(text: unit, style: AppText.unit),
                 ],
               ),
               maxLines: 1,
             ),
           ),
           const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
+          fit(
+            Text(
               label,
               maxLines: 1,
-              style: AppText.caption.copyWith(
-                fontWeight: FontWeight.w600,
-                color: AppColors.textMid,
-              ),
+              style: AppText.caption.copyWith(color: AppColors.textMid),
             ),
           ),
-          if (badge != null) ...[
+          if (streak > 0) ...[
             const SizedBox(height: 2),
-            Text(
-              badge!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: color,
+            fit(
+              Text(
+                '$streak gün seri',
+                maxLines: 1,
+                style: AppText.caption.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.streak,
+                ),
               ),
             ),
           ],

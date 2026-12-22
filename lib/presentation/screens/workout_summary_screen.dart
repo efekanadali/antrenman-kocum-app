@@ -81,7 +81,7 @@ class WorkoutSummaryArgs {
   }
 }
 
-/// Seansın durumuna göre kısa, adla hitap eden kutlama mesajı.
+/// Seansın sonucunu adla hitap ederek tek cümlede özetler; övgü içermez.
 String workoutCongratsMessage({
   required String name,
   required int setsCompleted,
@@ -89,17 +89,16 @@ String workoutCongratsMessage({
   required int streak,
 }) {
   if (setsCompleted <= 0) {
-    return 'Bugünlük bu kadar $name. Hazır olduğunda buradayız.';
+    return 'Bu seansta kayıtlı set yok, $name.';
   }
   if (setsCompleted < totalSets) {
-    return 'Eline sağlık $name! $setsCompleted seti tamamladın, '
-        'her set seni ileri taşır.';
+    return '$name, planladığın $totalSets setten '
+        '$setsCompleted seti tamamladın.';
   }
   if (streak >= 3) {
-    return 'Harikasın $name! Tüm setler tamam ve $streak gündür '
-        'hiç ara vermedin.';
+    return 'Tüm setler tamam, $name. $streak gündür ara vermedin.';
   }
-  return 'Harika iş çıkardın $name! Planladığın tüm setleri tamamladın.';
+  return '$name, planladığın tüm setleri tamamladın.';
 }
 
 enum _SaveStatus { saving, saved, failed }
@@ -449,7 +448,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
             key: const ValueKey('summary-load'),
             value: args.totalLoad.round().toString(),
             unit: 'MLI',
-            label: 'Kazanılan toplam yük',
+            label: 'Toplam yük',
             style: AppText.metricXL,
           ),
           const SizedBox(height: AppSpace.lg),
@@ -476,11 +475,10 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
             const SizedBox(height: AppSpace.lg),
             Row(
               children: [
-                TintedIconBox(
-                  icon: Icons.local_fire_department_outlined,
-                  color: AppColors.brandAmber,
-                  size: 40,
-                  iconSize: 20,
+                Icon(
+                  Icons.local_fire_department_outlined,
+                  size: 20,
+                  color: AppColors.streak,
                 ),
                 const SizedBox(width: AppSpace.md),
                 Expanded(
@@ -489,8 +487,8 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
                     value: '$streak',
                     unit: 'gün seri',
                     label: streak > 1
-                        ? 'Serin devam ediyor'
-                        : 'Yeni bir seri başlattın',
+                        ? 'Seri sürüyor'
+                        : 'Seri başladı',
                   ),
                 ),
               ],

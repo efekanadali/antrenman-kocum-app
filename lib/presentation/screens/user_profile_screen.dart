@@ -20,7 +20,6 @@ import 'package:calisthenics_app/data/services/auth_service.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
-import 'package:calisthenics_app/presentation/widgets/muscle_region_style.dart';
 import 'package:calisthenics_app/presentation/widgets/muscle_recovery_card.dart';
 import 'package:calisthenics_app/presentation/widgets/rank_chip.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
@@ -966,7 +965,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 }
 
 /// Profil kimlik kartı: zümrüt halkalı avatar, gerçek ad, rütbe ve
-/// Antrenman / Toplam Süre / Seri metrik kutusu.
+/// Antrenman / Toplam Süre / Seri metrik satırı.
 class _ProfileHeroCard extends StatelessWidget {
   const _ProfileHeroCard({
     required this.username,
@@ -1021,24 +1020,11 @@ class _ProfileHeroCard extends StatelessWidget {
       key: const ValueKey('profile-hero-card'),
       decoration: BoxDecoration(
         borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.heroSurface, AppColors.heroSurfaceEnd],
-        ),
+        color: AppColors.heroSurface,
         border: Border.all(
           color: AppColors.heroBorder,
           width: AppSpace.hairline,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.isDark
-                ? AppColors.shadow
-                : AppColors.heroSurface.withValues(alpha: 0.22),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-        ],
       ),
       padding: const EdgeInsets.fromLTRB(
         AppSpace.xl,
@@ -1058,49 +1044,26 @@ class _ProfileHeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpace.sm),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.emerald, width: 2.5),
-                ),
-                child: CircleAvatar(
-                  radius: 42,
-                  backgroundColor: onHero.withValues(alpha: 0.10),
-                  backgroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
-                  child: hasPhoto
-                      ? null
-                      : Text(
-                          _initials,
-                          style: AppText.metricL.copyWith(
-                            fontSize: 32,
-                            color: onHero,
-                          ),
-                        ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 2,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: AppColors.emerald,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.heroSurface, width: 2),
-                  ),
-                  child: const Icon(
-                    Icons.bolt_rounded,
-                    size: 14,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.emerald, width: 2),
+            ),
+            child: CircleAvatar(
+              radius: 42,
+              backgroundColor: onHero.withValues(alpha: 0.10),
+              backgroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
+              child: hasPhoto
+                  ? null
+                  : Text(
+                      _initials,
+                      style: AppText.metricL.copyWith(
+                        fontSize: 32,
+                        color: onHero,
+                      ),
+                    ),
+            ),
           ),
           const SizedBox(height: AppSpace.lg),
           InkWell(
@@ -1155,35 +1118,25 @@ class _ProfileHeroCard extends StatelessWidget {
             key: const ValueKey('profile-weekly-target'),
             borderRadius: BorderRadius.circular(999),
             onTap: onTargetTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: onHero.withValues(alpha: 0.08),
-                border: Border.all(color: onHero.withValues(alpha: 0.16)),
-              ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.track_changes_outlined,
-                    size: 15,
-                    color: AppColors.energyEnd,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Hedef: Haftada $targetWorkoutsPerWeek antrenman',
-                    style: AppText.caption.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: onHero,
+                  Flexible(
+                    child: Text(
+                      'Hedef: Haftada $targetWorkoutsPerWeek antrenman',
+                      style: AppText.caption.copyWith(
+                        fontSize: 13,
+                        color: AppColors.onHeroMuted,
+                      ),
                     ),
                   ),
                   if (onTargetTap != null) ...[
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 6),
                     Icon(
                       Icons.edit_outlined,
-                      size: 13,
+                      size: 14,
                       color: AppColors.onHeroMuted,
                     ),
                   ],
@@ -1191,14 +1144,10 @@ class _ProfileHeroCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpace.xl),
-          Container(
-            decoration: BoxDecoration(
-              color: onHero.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: onHero.withValues(alpha: 0.10)),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+          const SizedBox(height: AppSpace.md),
+          Hairline(color: onHero.withValues(alpha: 0.12)),
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.lg),
             child: IntrinsicHeight(
               child: Row(
                 children: [
@@ -1229,7 +1178,7 @@ class _ProfileHeroCard extends StatelessWidget {
                       value: '$streak',
                       unit: 'Gün',
                       label: 'Seri',
-                      color: streak > 0 ? AppColors.energyEnd : null,
+                      color: streak > 0 ? AppColors.streak : null,
                       onTap: onStreakTap,
                     ),
                   ),
@@ -1319,33 +1268,28 @@ class _SettingsSection extends ConsumerWidget {
       children: [
         _SettingsRow(
           icon: Icons.straighten_outlined,
-          color: AppColors.brandEmerald,
           label: 'Sporcu Profili & Ölçüler',
           onTap: onAthleteTap,
         ),
         _SettingsRow(
           key: const ValueKey('profile-analytics-row'),
           icon: Icons.insights_outlined,
-          color: AppColors.brandCobalt,
           label: 'Analiz',
           onTap: onAnalyticsTap,
         ),
         _SettingsRow(
           icon: Icons.history_outlined,
-          color: AppColors.brandAmber,
           label: 'Antrenman Geçmişi',
           onTap: onHistoryTap,
         ),
         _SettingsRow(
           key: const ValueKey('profile-scientific-model-row'),
           icon: Icons.science_outlined,
-          color: AppColors.brandTeal,
           label: 'Bilimsel Model ve Referanslar',
           onTap: () => showScientificModelSheet(context),
         ),
         _SettingsRow(
           icon: Icons.dark_mode_outlined,
-          color: AppColors.brandIndigo,
           label: 'Koyu Tema (Dark Mode)',
           trailing: Switch(
             key: const ValueKey('profile-dark-mode-switch'),
@@ -1369,16 +1313,12 @@ class _SettingsRow extends StatelessWidget {
   const _SettingsRow({
     super.key,
     required this.icon,
-    required this.color,
     required this.label,
     required this.onTap,
     this.trailing,
   });
 
   final IconData icon;
-
-  /// İkon kutucuğunun anlam rengi (pastel zemin + canlı ikon).
-  final Color color;
   final String label;
   final VoidCallback onTap;
   final Widget? trailing;
@@ -1390,11 +1330,11 @@ class _SettingsRow extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpace.lg,
-          vertical: 12,
+          vertical: 16,
         ),
         child: Row(
           children: [
-            TintedIconBox(icon: icon, color: color),
+            Icon(icon, size: 20, color: AppColors.textMid),
             const SizedBox(width: AppSpace.md),
             Expanded(
               child: Text(
@@ -1649,7 +1589,7 @@ class MuscleDistributionCard extends StatelessWidget {
                           minHeight: 3,
                           backgroundColor: AppColors.hairline,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            item.key.color,
+                            AppColors.ring,
                           ),
                         ),
                       ),
