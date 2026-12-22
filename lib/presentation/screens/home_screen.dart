@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
 import 'package:calisthenics_app/domain/enums/muscle_compartment.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
@@ -92,7 +91,11 @@ class _DashboardData {
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  factory _DashboardData.from(List<WorkoutSessionSummary> sessions) {
+  /// [streak] bulut + cihaz kayıtlarından gelir (`currentStreakProvider`).
+  factory _DashboardData.from(
+    List<WorkoutSessionSummary> sessions, {
+    required int streak,
+  }) {
     final now = DateTime.now();
     final today = _day(now);
     final monday = today.subtract(Duration(days: today.weekday - 1));
@@ -136,9 +139,7 @@ class _DashboardData {
       weekDays: weekDays,
       doneDays: {for (final s in sessions) _day(s.completedAt)},
       today: today,
-      streak: calculateStreakFromDates(
-        sessions.map((s) => s.completedAt).toList(),
-      ),
+      streak: streak,
       weekLoad: weekLoad,
       prevWeekLoad: prevWeekLoad,
       weekDurationSeconds: weekDuration,
@@ -426,7 +427,10 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
         const MuscleRecoveryState();
     final programs = ref.watch(customProgramProvider);
     final resolver = ref.watch(exerciseMliResolverProvider).valueOrNull;
-    final data = _DashboardData.from(sessions);
+    final data = _DashboardData.from(
+      sessions,
+      streak: ref.watch(currentStreakProvider),
+    );
     final plan = _TodayPlan.from(
       programs: programs.valueOrNull ?? const <CustomProgram>[],
       doneBeforeToday: data.doneBeforeToday,

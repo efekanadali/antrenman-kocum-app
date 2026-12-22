@@ -59,12 +59,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   static Color get _textMid => AppColors.textMid; // #94A3B8
   static Color get _border => AppColors.border; // #1E232A
 
-  static const String _heightKey = 'profile_height_cm';
-  static const String _weightKey = 'profile_weight_kg';
-  static const String _goalWeightKey = 'profile_goal_weight_kg';
   static const String _targetWorkoutsKey = 'profile_target_workouts_weekly';
-  static const String _genderKey = 'profile_gender';
-  static const String _birthDateKey = 'profile_birth_date';
   static const String _personalRecordsKey = 'profile_personal_records_v1';
   // Kayıtlı (eski) rekorları okurken kullanılan geniş sınırlar: yeni giriş
   // sınırları daralsa da kullanıcının mevcut verisi silinmez. Yeni girişler
@@ -85,12 +80,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     'Front Lever Hold',
   ];
 
-  double _heightCm = 175.0;
-  double _weightKg = 70.0;
-  double _goalWeightKg = 68.0;
   int _targetWorkoutsPerWeek = 4;
-  String _gender = 'Belirtilmedi';
-  DateTime? _birthDate;
   List<PersonalRecordEntry> _personalRecords = const [];
   int _syncedTotalWorkouts = 0;
   bool _isLinkingGoogle = false;
@@ -99,7 +89,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadBodyMetrics();
+    _loadProfile();
     _syncUserStreakAndStats();
   }
 
@@ -153,56 +143,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await _syncUserStreakAndStats();
   }
 
-  Future<void> _loadBodyMetrics() async {
+  Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedHeight = prefs.getDouble(_heightKey);
-    final savedWeight = prefs.getDouble(_weightKey);
-    final savedGoalWeight = prefs.getDouble(_goalWeightKey);
-    final savedTargetWorkouts = prefs.getInt(_targetWorkoutsKey);
-    final savedGender = prefs.getString(_genderKey);
-    final savedBirthDateIso = prefs.getString(_birthDateKey);
-    final parsedBirthDate = savedBirthDateIso != null
-        ? DateTime.tryParse(savedBirthDateIso)
-        : null;
-
-    if (!mounted) {
-      return;
-    }
-
+    if (!mounted) return;
     setState(() {
-      _heightCm = savedHeight ?? _heightCm;
-      _weightKg = savedWeight ?? _weightKg;
-      _goalWeightKg = savedGoalWeight ?? _goalWeightKg;
-      _targetWorkoutsPerWeek = savedTargetWorkouts ?? _targetWorkoutsPerWeek;
-      _gender = savedGender ?? _gender;
-      _birthDate = parsedBirthDate ?? _birthDate;
+      _targetWorkoutsPerWeek =
+          prefs.getInt(_targetWorkoutsKey) ?? _targetWorkoutsPerWeek;
       _personalRecords = _decodePersonalRecords(
         prefs.getString(_personalRecordsKey),
       );
     });
   }
 
-  Future<void> _saveBodyMetrics() async {
+  /// Yalnızca bu ekranda düzenlenen haftalık hedefi yazar. Vücut ölçüleri
+  /// Sporcu Profili'nde kaydedilir; girilmemiş ölçü burada uydurulmaz.
+  Future<void> _saveTargetWorkouts() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_heightKey, _heightCm);
-    await prefs.setDouble(_weightKey, _weightKg);
-    await prefs.setDouble(_goalWeightKey, _goalWeightKg);
     await prefs.setInt(_targetWorkoutsKey, _targetWorkoutsPerWeek);
-    await prefs.setString(_genderKey, _gender);
-    if (_birthDate != null) {
-      await prefs.setString(_birthDateKey, _birthDate!.toIso8601String());
-    } else {
-      await prefs.remove(_birthDateKey);
-    }
 
     try {
       await ref.read(firestoreServiceProvider).syncUserProfile({
-        'heightCm': _heightCm,
-        'weightKg': _weightKg,
-        'goalWeightKg': _goalWeightKg,
         'targetWorkoutsPerWeek': _targetWorkoutsPerWeek,
-        'gender': _gender,
-        'birthDate': _birthDate?.toIso8601String(),
       });
     } catch (_) {
       // Ağ veya Firestore hatasında yerel veriler korunur, UI akışı kesilmez.
@@ -679,7 +640,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() {
       onApply(value);
     });
-    await _saveBodyMetrics();
+    await _saveTargetWorkouts();
   }
 
   Future<void> _linkGoogleAccount() async {
@@ -788,11 +749,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final headerName = ref.watch(currentUserNameProvider);
 
     final historyAsync = ref.watch(workoutHistoryProvider);
-    // Seri ekranıyla aynı kayıtlardan hesaplanır.
-    final streak = calculateStreakFromDates([
-      for (final w in ref.watch(recordedWorkoutsProvider).valueOrNull ?? const [])
-        w.completedAt,
-    ]);
+    // Ana Sayfa ve Seri ekranıyla aynı kayıtlardan hesaplanır.
+    final streak = ref.watch(currentStreakProvider);
 
     return Scaffold(
       backgroundColor: _bgBottom,
@@ -938,16 +896,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             context,
                             AppRoutes.workoutHistory,
                           ),
-                          onAthleteTap: () async {
-                            await Navigator.pushNamed(
-                              context,
-                              AppRoutes.athleteProfile,
-                            );
-                            // Ölçüler Sporcu Profili'nde düzenlenir; dönüşte
-                            // yeniden okunur ki sonraki kayıt eski değeri
-                            // yazmasın.
-                            if (mounted) await _loadBodyMetrics();
-                          },
+                          onAthleteTap: () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.athleteProfile,
+                          ),
                           onAnalyticsTap: () =>
                               Navigator.pushNamed(context, AppRoutes.analytics),
                         ),

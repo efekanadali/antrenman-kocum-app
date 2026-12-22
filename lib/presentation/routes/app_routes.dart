@@ -7,8 +7,6 @@ import 'package:calisthenics_app/presentation/screens/exercise_detail_screen.dar
 import 'package:calisthenics_app/presentation/screens/user_profile_screen.dart';
 import 'package:calisthenics_app/presentation/screens/athlete_profile_screen.dart';
 import 'package:calisthenics_app/presentation/screens/streak_details_screen.dart';
-import 'package:calisthenics_app/presentation/screens/weekly_goal_screen.dart';
-import 'package:calisthenics_app/presentation/screens/total_time_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_session_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_summary_screen.dart';
 import 'package:calisthenics_app/presentation/screens/workout_library_screen.dart';
@@ -38,8 +36,6 @@ class AppRoutes {
   static const String programManage = '/custom-program/manage';
   static const String athleteProfile = '/profile/athlete';
   static const String streakDetails = '/profile/streak';
-  static const String weeklyGoal = '/profile/weekly-goal';
-  static const String totalTime = '/profile/total-time';
   static const String workoutHistory = '/profile/workout-history';
   static const String analytics = '/profile/analytics';
   static const String coachChat = '/coach';
@@ -188,16 +184,6 @@ class AppRoutes {
       case streakDetails:
         return _buildSlideRoute(
           page: const StreakDetailsScreen(),
-          settings: settings,
-        );
-      case weeklyGoal:
-        return _buildSlideRoute(
-          page: const WeeklyGoalScreen(),
-          settings: settings,
-        );
-      case totalTime:
-        return _buildSlideRoute(
-          page: const TotalTimeScreen(),
           settings: settings,
         );
       case workoutHistory:

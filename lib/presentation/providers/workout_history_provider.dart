@@ -70,3 +70,9 @@ final recordedWorkoutsProvider =
   }
   return AsyncValue.data(merged);
 });
+
+/// Ana Sayfa ve Profil'in gösterdiği güncel seri (kayıt yoksa 0).
+final currentStreakProvider = Provider.autoDispose<int>((ref) {
+  final workouts = ref.watch(recordedWorkoutsProvider).valueOrNull ?? const [];
+  return calculateStreakFromDates([for (final w in workouts) w.completedAt]);
+});

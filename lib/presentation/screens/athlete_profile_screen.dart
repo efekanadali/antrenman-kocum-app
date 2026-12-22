@@ -29,7 +29,6 @@ class AthleteProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
-  // Profil ekranıyla aynı anahtarlar ve varsayılanlar.
   static const String _heightKey = 'profile_height_cm';
   static const String _weightKey = 'profile_weight_kg';
   static const String _goalWeightKey = 'profile_goal_weight_kg';
@@ -41,9 +40,10 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
     'Belirtmek istemiyorum',
   ];
 
-  double _heightCm = 175.0;
-  double _weightKg = 70.0;
-  double _goalWeightKg = 68.0;
+  // Girilmemiş ölçü `null` kalır; hesaplar kendi referans kilosunu kullanır.
+  double? _heightCm;
+  double? _weightKg;
+  double? _goalWeightKg;
   String _gender = 'Belirtilmedi';
   DateTime? _birthDate;
 
@@ -64,9 +64,9 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
       if (!mounted) return;
       setState(() {
         _gender = gender ?? _gender;
-        _heightCm = height ?? _heightCm;
-        _weightKg = weight ?? _weightKg;
-        _goalWeightKg = goal ?? _goalWeightKg;
+        _heightCm = height;
+        _weightKg = weight;
+        _goalWeightKg = goal;
         _birthDate = birthIso != null ? DateTime.tryParse(birthIso) : null;
       });
     } catch (_) {}
@@ -94,12 +94,12 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
   Future<void> _editNumber({
     required String title,
     required String unit,
-    required double current,
+    required double? current,
     required double min,
     required double max,
     required String prefsKey,
     required String firestoreKey,
-    required void Function(double value) apply,
+    required void Function(double? value) apply,
   }) async {
     final result = await showNumberEditSheet(
       context,
@@ -108,12 +108,15 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
       initial: current,
       min: min,
       max: max,
+      allowClear: true,
     );
-    final value = result?.value;
-    if (value == null || !mounted) return;
+    if (result == null || !mounted) return;
+    final value = result.value;
     setState(() => apply(value));
     await _persist(
-      local: (prefs) => prefs.setDouble(prefsKey, value),
+      local: (prefs) => value == null
+          ? prefs.remove(prefsKey)
+          : prefs.setDouble(prefsKey, value),
       remote: {firestoreKey: value},
     );
   }
@@ -200,7 +203,10 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
     return age < 0 ? null : age;
   }
 
-  static String _kg(double v) => '${v.toStringAsFixed(1)} kg';
+  static const String _notEntered = 'Girilmedi';
+
+  static String _kg(double? v) =>
+      v == null ? _notEntered : '${v.toStringAsFixed(1)} kg';
 
   @override
   Widget build(BuildContext context) {
@@ -216,10 +222,17 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
     final age = _age;
     final measurements = ref.watch(bodyMeasurementsProvider);
 
-    final heightM = _heightCm / 100;
-    final bmi = heightM > 0 ? _weightKg / (heightM * heightM) : 0.0;
-    final diff = _weightKg - _goalWeightKg;
-    final diffLabel = diff.abs() < 0.05
+    final height = _heightCm;
+    final weight = _weightKg;
+    final goal = _goalWeightKg;
+    final heightM = (height ?? 0) / 100;
+    final bmiLabel = weight != null && heightM > 0
+        ? (weight / (heightM * heightM)).toStringAsFixed(1)
+        : '—';
+    final diff = weight != null && goal != null ? weight - goal : null;
+    final diffLabel = diff == null
+        ? '—'
+        : diff.abs() < 0.05
         ? 'Hedefte'
         : '${diff > 0 ? '−' : '+'}${diff.abs().toStringAsFixed(1)} kg';
 
@@ -266,8 +279,8 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
           _ProfileHeaderCard(
             name: name,
             workouts: totalWorkouts,
-            weight: _kg(_weightKg),
-            height: '${_heightCm.round()} cm',
+            weight: _kg(weight),
+            height: height == null ? _notEntered : '${height.round()} cm',
             age: age?.toString(),
           ),
           const SizedBox(height: 16.0),
@@ -281,7 +294,7 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
                   items: [
                     _MetricItemData(
                       label: 'Vücut kitle indeksi',
-                      value: bmi.toStringAsFixed(1),
+                      value: bmiLabel,
                     ),
                     _MetricItemData(label: 'Hedefe kalan', value: diffLabel),
                   ],
@@ -292,7 +305,9 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
                     _EditRowData(
                       key: const ValueKey('athlete-edit-height'),
                       label: 'Boy',
-                      value: '${_num(_heightCm)} cm',
+                      value: height == null
+                          ? _notEntered
+                          : '${_num(height)} cm',
                       onTap: () => _editNumber(
                         title: 'Boy',
                         unit: 'cm',
@@ -660,7 +675,12 @@ class _EditList extends StatelessWidget {
                         style: AppText.body.copyWith(
                           fontWeight: FontWeight.w500,
                           fontFeatures: const [FontFeature.tabularFigures()],
-                          color: row.value == '—' ? AppColors.textMuted : null,
+                          color:
+                              row.value == '—' ||
+                                  row.value ==
+                                      _AthleteProfileScreenState._notEntered
+                              ? AppColors.textMuted
+                              : null,
                         ),
                       ),
                       const SizedBox(width: 4.0),
