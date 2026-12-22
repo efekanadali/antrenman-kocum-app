@@ -59,6 +59,7 @@ final coachUserContextProvider = Provider.autoDispose<CoachUserContext>((ref) {
         const MuscleRecoveryState(),
     heightCm: body?.heightCm,
     weightKg: body?.weightKg,
+    streakDays: ref.watch(currentStreakProvider),
   );
 });
 

@@ -8,9 +8,11 @@ import 'dart:async';
 import 'package:calisthenics_app/core/local_storage/workout_history_storage.dart';
 import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
+import 'package:calisthenics_app/domain/models/coach_user_context.dart';
 import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
+import 'package:calisthenics_app/presentation/providers/coach_assistant_provider.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
@@ -203,6 +205,34 @@ void main() {
     expect(firestore.profileWrites, [
       {'targetWorkoutsPerWeek': 5},
     ]);
+  });
+
+  testWidgets('seri rozeti ve Koç cihazdaki antrenmanları da sayar', (
+    tester,
+  ) async {
+    double opacityOf(String badge) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(of: find.text(badge), matching: find.byType(Opacity))
+              .first,
+        )
+        .opacity;
+    CoachUserContext coach() => ProviderScope.containerOf(
+      tester.element(find.byType(AthleteProfileScreen)),
+    ).read(coachUserContextProvider);
+
+    // Bulutta 6 gün: rozet kazanılmamış.
+    final cloud = [for (var d = 1; d <= 6; d++) _ago(d)];
+    await _pump(tester, athlete, cloud: cloud);
+    expect(opacityOf('7 gün seri'), lessThan(1));
+    expect(coach().streakDays, 6);
+
+    // Bugünkü antrenman yalnızca cihazda: seri 7.
+    await _pump(tester, athlete, cloud: cloud, local: [_ago(0)]);
+    expect(opacityOf('7 gün seri'), 1);
+    expect(opacityOf('30 gün seri'), lessThan(1));
+    expect(coach().streakDays, 7);
+    expect(coach().toSystemPrompt(DateTime.now()), contains('7 günlük seri'));
   });
 
   testWidgets('yalnız cihazdaki antrenman üç ekranda aynı seriyi verir', (

@@ -37,6 +37,9 @@ CoachProgramDaySummary _summarizeDay(CustomProgramDay day) {
 
 /// Uygulamanın dağınık verisinden (ad, seviye testi, programlar, antrenman
 /// geçmişi, toparlanma, vücut ölçüleri) tek bir [CoachUserContext] kurar.
+///
+/// [streakDays] uygulamanın ortak serisidir (bulut + cihaz kayıtları);
+/// verilmezse yalnızca [sessions]'tan hesaplanır.
 CoachUserContext buildCoachUserContext({
   required String displayName,
   required DateTime now,
@@ -46,6 +49,7 @@ CoachUserContext buildCoachUserContext({
   MuscleRecoveryState recovery = const MuscleRecoveryState(),
   double? heightCm,
   double? weightKg,
+  int? streakDays,
 }) {
   // Aktif program: Program sekmesi ve Ana Sayfa ile aynı kural (en yeni).
   CustomProgram? active;
@@ -93,9 +97,8 @@ CoachUserContext buildCoachUserContext({
     programCount: programs.length,
     heightCm: (heightCm ?? 0) > 0 ? heightCm : null,
     weightKg: (weightKg ?? 0) > 0 ? weightKg : null,
-    streakDays: calculateStreakFromDates([
-      for (final s in sessions) s.completedAt,
-    ]),
+    streakDays: streakDays ??
+        calculateStreakFromDates([for (final s in sessions) s.completedAt]),
     totalWorkouts: sessions.length,
     lastWorkoutAt: last?.completedAt,
     lastWorkoutMli: last?.totalMliWorkload,

@@ -31,7 +31,6 @@ class WorkoutSessionScreen extends StatefulWidget {
 
 class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
   static const int _defaultRir = 2;
-  static const double _defaultBodyWeightKg = 70.0;
 
   Timer? _workTimer;
   Timer? _restTimer;
@@ -45,8 +44,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
 
   /// Özet ekranına bir kez geçilir (çift dokunuş seansı iki kez kaydetmesin).
   bool _finished = false;
-  double _lastBodyWeightKg = _defaultBodyWeightKg;
-  double _profileBodyWeightKg = _defaultBodyWeightKg;
+  double _lastBodyWeightKg = kDefaultBodyWeightKg;
+  double _profileBodyWeightKg = kDefaultBodyWeightKg;
   double? _lastLoadKg;
   final List<mli.WorkoutSet> _recordedSets = <mli.WorkoutSet>[];
 

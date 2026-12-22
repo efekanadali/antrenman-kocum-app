@@ -138,8 +138,8 @@ void main() {
       expect(a, b);
     });
 
-    test('vücut ağırlığı yoksa / geçersizse 75 kg kullanılır', () {
-      expect(kDefaultBodyWeightKg, 75.0);
+    test('vücut ağırlığı yoksa / geçersizse 70 kg kullanılır', () {
+      expect(kDefaultBodyWeightKg, 70.0);
       for (final bw in <double?>[null, 0, -5]) {
         final mli = calculateSetMli(
           exercise: _bench(lf: 1.0),
@@ -147,7 +147,10 @@ void main() {
         );
         expect(
           mli,
-          closeTo(_expected(lf: 1.0, alpha: 0, ext: 75, nEq: 10, rir: 0), 1e-9),
+          closeTo(
+            _expected(lf: 1.0, alpha: 0, ext: 75, nEq: 10, rir: 0, bw: 70),
+            1e-9,
+          ),
           reason: '$bw',
         );
       }

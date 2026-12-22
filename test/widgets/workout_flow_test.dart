@@ -14,6 +14,7 @@ import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/services/exercise_mli_resolver.dart';
 import 'package:calisthenics_app/domain/services/program_editor.dart';
+import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/exercise_repository_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
@@ -378,6 +379,33 @@ void main() {
       expect(find.byType(WorkoutSessionScreen), findsNothing);
       expect(find.text('önceki ekran'), findsOneWidget);
     });
+  });
+
+  testWidgets('kilo girilmemişse önizleme ve seans aynı yükü verir', (
+    tester,
+  ) async {
+    const bench = CustomProgramExercise(
+      exerciseId: 'barbell_bench_press',
+      exerciseName: 'Barbell Bench Press',
+      sets: 2,
+      value: 10,
+      isTimed: false,
+      loadKg: 60,
+    );
+    final preview = estimateProgramPreview(
+      const [bench],
+      ExerciseMliResolver(catalog: FakeExerciseRepository.catalogExercises),
+    );
+    final env = _Env();
+    await env.openSession(tester, exercises: const [bench]);
+    // Hedef tekrar, hedef yük ve RIR 2 aynen onaylanır.
+    await _completeSet(tester);
+    await _completeSet(tester);
+    expect(preview.totalMli, greaterThan(0));
+    expect(
+      env.summaries.saved.single.totalLoad,
+      closeTo(preview.totalMli, 1e-6),
+    );
   });
 
   group('Akıllı set varsayılanı', () {

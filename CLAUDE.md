@@ -30,7 +30,7 @@
 
 ## Biyomekanik Motor Kuralları
 - Kaynak: "Biyomekanik Yük ve Toparlanma Modeli" raporu. 80 hareketin `leverageFactor`, `bodyWeightRatio`, `isIsometric`, `isoRefSec` ve kompartıman ağırlıkları rapordan birebir aktarılmıştır.
-- **Birleşik MLI (set başına):** `MLI_set = 10 × ((W_ext + α_BW × BW) / BW) × Lf × N_eq^0.70 × e^(−0.14 × max(0, RIR))` (`mli_calculator.dart`). `W_ext` vücut geliştirmede `loadKg`, kalistenikte `extraWeightKg`; BW yoksa 75 kg.
+- **Birleşik MLI (set başına):** `MLI_set = 10 × ((W_ext + α_BW × BW) / BW) × Lf × N_eq^0.70 × e^(−0.14 × max(0, RIR))` (`mli_calculator.dart`). `W_ext` vücut geliştirmede `loadKg`, kalistenikte `extraWeightKg`; BW yoksa tek referans 70 kg (`kDefaultBodyWeightKg`; seans ve önizleme aynı sabiti kullanır).
 - **İzometrik Eşdeğerlik:** `N_eq = süre / isoRefSec` (yoksa 3.5 sn). Süreli setlerde `rir` tükenişe kalan saniyedir ve `effectiveRir` ile 0–4 RIR ölçeğine çevrilir.
 - **Kas Kompartımanları:** 6 ana grup altında 18 alt kompartıman (Karın bölgesi = `core` + `obliques`). Toplam kas ağırlığı her egzersiz için tam `1.00` olmalıdır. Eşikler (`MLI_MEV`, `MLI_sat`, `τ_base`): `lib/domain/data/compartment_thresholds.dart`.
 - **Doza bağlı toparlanma:** `F = min(1, F_prev + MLI_i / MLI_sat_i)`, `τ_req = τ_base × F^0.80`, `p = clamp(t/τ_req, 0, 1)`, `R(t) = 100 × (1 − F × (1 − p)^1.8)` (hızlı başlayan concave eğri, `recovery_curve.dart`; τ_base/MLI_sat tablosu değişmez), "Yeterli Çalıştı" ⇔ `MLI_i ≥ MLI_MEV_i` (`recovery_calculator.dart`). Eski kayıtlarda `fatigue` yoksa 1.0 kabul edilir.

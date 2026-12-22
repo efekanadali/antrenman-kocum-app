@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:calisthenics_app/core/local_storage/workout_summary_storage.dart';
 import 'package:calisthenics_app/data/services/firestore_service.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
@@ -216,9 +215,7 @@ class _AthleteProfileScreenState extends ConsumerState<AthleteProfileScreen> {
         ref.watch(workoutHistoryProvider).valueOrNull ??
         const <WorkoutSessionSummary>[];
     final totalWorkouts = sessions.length;
-    final streak = calculateStreakFromDates(
-      sessions.map((s) => s.completedAt).toList(),
-    );
+    final streak = ref.watch(currentStreakProvider);
     final age = _age;
     final measurements = ref.watch(bodyMeasurementsProvider);
 

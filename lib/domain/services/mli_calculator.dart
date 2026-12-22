@@ -26,8 +26,9 @@ const double kMliVolumeExponent = 0.70;
 /// RIR şiddet çarpanının üstel katsayısı.
 const double kMliRirDecay = 0.14;
 
-/// Vücut ağırlığı bilinmiyorsa kullanılan referans vücut ağırlığı (kg).
-const double kDefaultBodyWeightKg = 75.0;
+/// Vücut ağırlığı bilinmiyorsa kullanılan tek referans (kg): MLI motoru,
+/// program önizlemesi ve antrenman seansları bunu paylaşır.
+const double kDefaultBodyWeightKg = 70.0;
 
 /// Helms–Zourdos RIR şiddet çarpanı `e^(−0.14 × max(0, RIR))`
 /// (RIR 0 → 1.000, 1 → 0.869, 2 → 0.756, 3 → 0.657, 4 → 0.571, 5 → 0.497).

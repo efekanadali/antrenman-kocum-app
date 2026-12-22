@@ -59,9 +59,8 @@ class _CustomProgramDaySessionScreenState
   Map<MuscleCompartment, double> _workoutCompartmentRir =
       <MuscleCompartment, double>{};
   static const int _defaultRir = 2;
-  static const double _defaultBodyWeightKg = 70.0;
-  double _lastBodyWeightKg = _defaultBodyWeightKg;
-  double _profileBodyWeightKg = _defaultBodyWeightKg;
+  double _lastBodyWeightKg = kDefaultBodyWeightKg;
+  double _profileBodyWeightKg = kDefaultBodyWeightKg;
 
   /// Seans içinde hareket başına son girilen dış ağırlık (kg).
   final Map<String, double> _lastLoadByExercise = <String, double>{};
