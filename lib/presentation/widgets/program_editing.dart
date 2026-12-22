@@ -14,6 +14,9 @@ import 'package:calisthenics_app/data/repositories/fake_exercise_repository.dart
 import 'package:calisthenics_app/domain/services/program_editor.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/domain/validation/physiological_limits.dart';
+import 'package:calisthenics_app/presentation/routes/app_routes.dart';
+import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
+import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/numeric_input_formatters.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
@@ -25,6 +28,43 @@ CustomProgram? findProgram(List<CustomProgram>? programs, String programId) {
     if (program.id == programId) return program;
   }
   return null;
+}
+
+/// [day] gününün antrenman seansını doğrudan açar. Günde hareket yoksa
+/// başlatılacak bir şey olmadığından gün düzenleme ekranı açılır.
+void startProgramDay(
+  BuildContext context,
+  CustomProgram program,
+  CustomProgramDay day,
+) {
+  if (day.exercises.isEmpty) {
+    openProgramDayEditor(context, program, day);
+    return;
+  }
+  Navigator.pushNamed(
+    context,
+    AppRoutes.customProgramDaySession,
+    arguments: CustomProgramDaySessionArgs(
+      programName: program.name,
+      day: day,
+    ),
+  );
+}
+
+/// [day] gününün hareket düzenleme ekranını açar.
+void openProgramDayEditor(
+  BuildContext context,
+  CustomProgram program,
+  CustomProgramDay day,
+) {
+  Navigator.pushNamed(
+    context,
+    AppRoutes.programDayEditor,
+    arguments: ProgramDayEditorArgs(
+      programId: program.id,
+      dayIndex: day.dayIndex,
+    ),
+  );
 }
 
 /// [programId]'li programın güncel halini [edit] ile dönüştürüp kaydeder.

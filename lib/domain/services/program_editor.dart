@@ -30,6 +30,13 @@ CustomProgramExercise programExerciseFrom(Exercise exercise) {
   );
 }
 
+/// Bu hafta [doneThisWeek] gün antrenman yapıldıysa sıradaki program günü
+/// (haftalık günler bitince başa döner). Program günsüzse `null`.
+CustomProgramDay? nextProgramDay(CustomProgram program, int doneThisWeek) {
+  if (program.days.isEmpty) return null;
+  return program.days[doneThisWeek % program.days.length];
+}
+
 CustomProgram _mapDay(
   CustomProgram program,
   int dayIndex,

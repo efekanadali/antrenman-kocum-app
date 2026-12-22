@@ -399,6 +399,15 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen> {
         compartmentLoad: calculateWorkoutCompartmentLoad(workoutEntries),
         compartmentRir: calculateWorkoutCompartmentRir(workoutEntries),
         averageRir: averageRir,
+        totalReps: _isTimed
+            ? 0
+            : effectiveSets.fold(0, (sum, set) => sum + set.reps),
+        totalHoldSeconds: _isTimed
+            ? effectiveSets.fold(
+                0,
+                (sum, set) => sum + (set.durationInSeconds ?? 0),
+              )
+            : 0,
       ),
     );
   }

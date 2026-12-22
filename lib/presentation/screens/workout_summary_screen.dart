@@ -1,7 +1,11 @@
 // lib/presentation/screens/workout_summary_screen.dart
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:calisthenics_app/presentation/providers/user_name_provider.dart';
+import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
@@ -27,6 +31,9 @@ class WorkoutSummaryArgs {
     this.compartmentLoad = const {},
     this.compartmentRir = const {},
     this.averageRir,
+    this.totalReps = 0,
+    this.totalHoldSeconds = 0,
+    this.autoSave = false,
   });
 
   final String exerciseName;
@@ -43,6 +50,16 @@ class WorkoutSummaryArgs {
   /// Kompartıman bazında yük ağırlıklı ortalama RIR.
   final Map<MuscleCompartment, double> compartmentRir;
   final double? averageRir;
+
+  /// Tamamlanan tekrar toplamı (süreli setler hariç).
+  final int totalReps;
+
+  /// Süreli (izometrik) setlerde tutulan toplam saniye.
+  final int totalHoldSeconds;
+
+  /// Seans, özet açılır açılmaz kaydedilir; kullanıcının ayrıca kaydetmesi
+  /// gerekmez.
+  final bool autoSave;
 
   /// Kompartıman + bölge görünümü (eşlenemeyen `Genel` vb. korunur).
   MuscleLoadSnapshot get load => compartmentLoad.isNotEmpty
@@ -68,6 +85,29 @@ class WorkoutSummaryArgs {
   }
 }
 
+/// Seansın durumuna göre kısa, adla hitap eden kutlama mesajı.
+String workoutCongratsMessage({
+  required String name,
+  required int setsCompleted,
+  required int totalSets,
+  required int streak,
+}) {
+  if (setsCompleted <= 0) {
+    return 'Bugünlük bu kadar $name. Hazır olduğunda buradayız.';
+  }
+  if (setsCompleted < totalSets) {
+    return 'Eline sağlık $name! $setsCompleted seti tamamladın, '
+        'her set seni ileri taşır.';
+  }
+  if (streak >= 3) {
+    return 'Harikasın $name! Tüm setler tamam ve $streak gündür '
+        'hiç ara vermedin.';
+  }
+  return 'Harika iş çıkardın $name! Planladığın tüm setleri tamamladın.';
+}
+
+enum _SaveStatus { idle, saving, saved, failed }
+
 // ─── Screen ──────────────────────────────────────────────────────────────────
 class WorkoutSummaryScreen extends ConsumerStatefulWidget {
   const WorkoutSummaryScreen({super.key, required this.args});
@@ -80,10 +120,42 @@ class WorkoutSummaryScreen extends ConsumerStatefulWidget {
 }
 
 class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
+  final DateTime _completedAt = DateTime.now();
+  late _SaveStatus _status = widget.args.autoSave
+      ? _SaveStatus.saving
+      : _SaveStatus.idle;
+
+  // Yeniden denemede daha önce yazılan parça ikinci kez kaydedilmez.
   bool _firestoreSynced = false;
+  bool _historySaved = false;
+  bool _summarySaved = false;
+
+  /// Cihazda kayıtlı antrenman tarihleri (seri, çevrimdışıyken de doğru olsun).
+  List<DateTime> _localDates = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_init());
+  }
+
+  Future<void> _init() async {
+    if (widget.args.autoSave) await _persist();
+    if (!mounted) return;
+    try {
+      final summaries = await ref
+          .read(workoutSummaryStorageProvider)
+          .loadSummaries();
+      if (!mounted) return;
+      setState(() => _localDates = [for (final s in summaries) s.date]);
+    } catch (_) {
+      // Yerel geçmiş okunamazsa seri bulut geçmişinden hesaplanır.
+    }
+  }
 
   Future<void> _syncToFirestore({required DateTime completedAt}) async {
     if (_firestoreSynced) return;
+    _firestoreSynced = true;
 
     try {
       final sessionData = <String, dynamic>{
@@ -121,80 +193,86 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
         firestore.saveWorkoutSession(sessionData),
         if (recovery.isNotEmpty) firestore.saveSessionRecovery(recovery),
       ]);
-      _firestoreSynced = true;
     } catch (_) {
-      // Sessiz hata yakalama: UI akışını engellemez, _firestoreSynced false kalır
+      // Sessiz hata yakalama: UI akışını engellemez, sonraki denemede yinelenir
+      _firestoreSynced = false;
     }
   }
 
   // ── Business Logic ──────────────────────────────────────────────────────────
-  Future<void> _saveSession(BuildContext context) async {
-    final completedAt = DateTime.now();
-    final storage = WorkoutHistoryStorage();
-    final summaryStorage = WorkoutSummaryStorage();
-    final entry = WorkoutSessionEntry(
-      exerciseName: widget.args.exerciseName,
-      totalTimeSeconds: widget.args.totalTime.inSeconds,
-      setsCompleted: widget.args.setsCompleted,
-      totalSets: widget.args.totalSets,
-      completedAt: completedAt,
-    );
+  /// Seansı cihaza yazar ve bulut eşitlemesini başlatır. Bulut beklenmez:
+  /// Firestore yazımı çevrimdışıyken sunucu onayına kadar tamamlanmaz.
+  Future<void> _persist() async {
+    final args = widget.args;
+    final history = ref.read(workoutHistoryStorageProvider);
+    final summaries = ref.read(workoutSummaryStorageProvider);
+    unawaited(_syncToFirestore(completedAt: _completedAt));
 
-    final summaryEntry = WorkoutSummaryEntry(
-      date: completedAt,
-      totalLoad: widget.args.totalLoad,
-      muscleLoad: widget.args.legacyMuscleLoad,
-      duration: widget.args.totalTime.inSeconds,
-      load: widget.args.load,
-    );
-
+    _SaveStatus result;
     try {
-      await Future.wait([
-        storage.saveSession(entry),
-        summaryStorage.saveSummary(summaryEntry),
-        _syncToFirestore(completedAt: completedAt),
-      ]);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                Icons.check_circle_outline_rounded,
-                color: AppColors.emerald,
-                size: 18,
-              ),
-              SizedBox(width: 10),
-              Text('Seans kaydedildi'),
-            ],
+      if (!_historySaved) {
+        await history.saveSession(
+          WorkoutSessionEntry(
+            exerciseName: args.exerciseName,
+            totalTimeSeconds: args.totalTime.inSeconds,
+            setsCompleted: args.setsCompleted,
+            totalSets: args.totalSets,
+            completedAt: _completedAt,
           ),
-        ),
-      );
+        );
+        _historySaved = true;
+      }
+      if (!_summarySaved) {
+        await summaries.saveSummary(
+          WorkoutSummaryEntry(
+            date: _completedAt,
+            totalLoad: args.totalLoad,
+            muscleLoad: args.legacyMuscleLoad,
+            duration: args.totalTime.inSeconds,
+            load: args.load,
+          ),
+        );
+        _summarySaved = true;
+      }
+      result = _SaveStatus.saved;
     } catch (_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Icon(
-                Icons.error_outline_rounded,
-                color: AppColors.danger,
-                size: 18,
-              ),
-              SizedBox(width: 10),
-              Text('Kaydetme başarısız'),
-            ],
-          ),
-        ),
-      );
+      result = _SaveStatus.failed;
     }
+    if (mounted) setState(() => _status = result);
+  }
+
+  /// Elle kaydetme ve yeniden deneme. Kayıt başarısızsa ekranda kalınır;
+  /// setler kaybolmaz.
+  Future<void> _save() async {
+    if (_status == _SaveStatus.saving) return;
+    setState(() => _status = _SaveStatus.saving);
+    await _persist();
+    if (!mounted || widget.args.autoSave || _status != _SaveStatus.saved) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              Icons.check_circle_outline_rounded,
+              color: AppColors.emerald,
+              size: 18,
+            ),
+            const SizedBox(width: 10),
+            const Text('Seans kaydedildi'),
+          ],
+        ),
+      ),
+    );
+    _goHome(context);
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────
   String _formatDuration(Duration d) {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$m:$s';
+    return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
   }
 
   void _goHome(BuildContext context) {
@@ -212,6 +290,12 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     final sortedMuscles = load.regions.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final totalMuscleLoad = load.mappedTotal;
+    final sessions = ref.watch(workoutHistoryProvider).valueOrNull ?? const [];
+    final streak = calculateStreakFromDates([
+      _completedAt,
+      ..._localDates,
+      for (final s in sessions) s.completedAt,
+    ]);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -224,9 +308,9 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
             AppSpace.xxl,
           ),
           children: [
-            _buildHeader(context),
+            _buildHeader(streak),
             const SizedBox(height: AppSpace.xxl),
-            _buildMetricGrid(),
+            _buildMetricGrid(streak),
             const SizedBox(height: AppSpace.section),
             _buildMuscleCard(load, sortedMuscles, totalMuscleLoad),
           ],
@@ -253,36 +337,7 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PrimaryButton(
-                label: 'Seansı Kaydet ve Bitir',
-                onPressed: () async {
-                  await _saveSession(context);
-                  if (!context.mounted) return;
-                  _goHome(context);
-                },
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: GhostButton(
-                      label: 'Tekrar Başlat',
-                      icon: Icons.replay_rounded,
-                      expand: true,
-                      onPressed: () => _goHome(context),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: GhostButton(
-                      label: 'Kaydetmeden Çık',
-                      icon: Icons.logout_rounded,
-                      expand: true,
-                      onPressed: () => _goHome(context),
-                    ),
-                  ),
-                ],
-              ),
+              ..._buildActions(),
             ],
           ),
         ),
@@ -290,78 +345,193 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
     );
   }
 
+  List<Widget> _buildActions() {
+    final leave = GhostButton(
+      key: const ValueKey('summary-discard'),
+      label: 'Kaydetmeden Çık',
+      icon: Icons.logout_rounded,
+      expand: true,
+      onPressed: () => _goHome(context),
+    );
+    switch (_status) {
+      case _SaveStatus.idle:
+        return [
+          PrimaryButton(
+            key: const ValueKey('summary-save'),
+            label: 'Seansı Kaydet ve Bitir',
+            onPressed: _save,
+          ),
+          const SizedBox(height: AppSpace.sm),
+          leave,
+        ];
+      case _SaveStatus.saving:
+        return const [PrimaryButton(label: 'Kaydediliyor', onPressed: null)];
+      case _SaveStatus.saved:
+        return [
+          _SaveNote(
+            icon: Icons.check_circle_outline_rounded,
+            color: AppColors.emerald,
+            text: 'Seansın kaydedildi',
+          ),
+          PrimaryButton(
+            key: const ValueKey('summary-home'),
+            label: 'Ana Sayfaya Dön',
+            onPressed: () => _goHome(context),
+          ),
+        ];
+      case _SaveStatus.failed:
+        return [
+          _SaveNote(
+            icon: Icons.error_outline_rounded,
+            color: AppColors.danger,
+            text: 'Seans kaydedilemedi. Setlerin bu ekranda duruyor.',
+          ),
+          PrimaryButton(
+            key: const ValueKey('summary-retry'),
+            label: 'Tekrar Dene',
+            onPressed: _save,
+          ),
+          const SizedBox(height: AppSpace.sm),
+          leave,
+        ];
+    }
+  }
+
   // ── Header ──────────────────────────────────────────────────────────────
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(int streak) {
+    final args = widget.args;
+    final hasSets = args.setsCompleted > 0;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.check_circle_outline_rounded,
-              size: 16,
-              color: AppColors.emerald,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              trUpper('Antrenman tamamlandı'),
-              style: AppText.sectionLabel.copyWith(color: AppColors.emerald),
-            ),
-          ],
+        SegmentedRing(
+          value: args.totalSets > 0 ? args.setsCompleted / args.totalSets : 0,
+          size: 112,
+          strokeWidth: 8,
+          segments: args.totalSets.clamp(1, 30),
+          gapDegrees: 4,
+          child: Icon(
+            hasSets ? Icons.emoji_events_outlined : Icons.flag_outlined,
+            size: 40,
+            color: hasSets ? AppColors.ring : AppColors.textMuted,
+          ),
         ),
-        const SizedBox(height: AppSpace.sm),
-        Text(widget.args.exerciseName, style: AppText.pageTitle),
+        const SizedBox(height: AppSpace.lg),
+        Text(
+          hasSets ? 'Antrenman Tamamlandı' : 'Antrenman Bitti',
+          textAlign: TextAlign.center,
+          style: AppText.pageTitle,
+        ),
+        const SizedBox(height: AppSpace.xs),
+        Text(
+          args.exerciseName,
+          textAlign: TextAlign.center,
+          style: AppText.bodyMuted,
+        ),
+        const SizedBox(height: AppSpace.md),
+        Text(
+          workoutCongratsMessage(
+            name: ref.watch(currentUserFirstNameProvider),
+            setsCompleted: args.setsCompleted,
+            totalSets: args.totalSets,
+            streak: streak,
+          ),
+          key: const ValueKey('summary-congrats'),
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
 
   // ── Metric Grid ─────────────────────────────────────────────────────────
-  Widget _buildMetricGrid() {
+  Widget _buildMetricGrid(int streak) {
+    final args = widget.args;
+    final metrics = <Widget>[
+      MetricValue(
+        key: const ValueKey('summary-sets'),
+        value: '${args.setsCompleted}',
+        unit: '/${args.totalSets}',
+        label: 'Toplam set',
+      ),
+      if (args.totalReps > 0 || args.totalHoldSeconds == 0)
+        MetricValue(
+          key: const ValueKey('summary-reps'),
+          value: '${args.totalReps}',
+          label: 'Toplam tekrar',
+        ),
+      if (args.totalHoldSeconds > 0)
+        MetricValue(
+          key: const ValueKey('summary-hold'),
+          value: '${args.totalHoldSeconds}',
+          unit: 'sn',
+          label: 'Statik süre',
+        ),
+      MetricValue(
+        value: _formatDuration(args.totalTime),
+        unit: args.totalTime.inHours > 0 ? 'sa' : 'dk',
+        label: 'Toplam süre',
+      ),
+      if (args.averageRir != null)
+        MetricValue(
+          value: args.averageRir!.toStringAsFixed(1),
+          label: 'Ort. RIR',
+        ),
+    ];
     return AppSurface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           MetricValue(
-            value: widget.args.totalLoad.round().toString(),
+            key: const ValueKey('summary-load'),
+            value: args.totalLoad.round().toString(),
             unit: 'MLI',
-            label: 'Toplam yük',
+            label: 'Kazanılan toplam yük',
             style: AppText.metricXL,
           ),
-          const SizedBox(height: AppSpace.xl),
-          const Hairline(),
           const SizedBox(height: AppSpace.lg),
-          IntrinsicHeight(
-            child: Row(
+          const Hairline(),
+          // İki sütun: dar ekranda ve büyük yazıda değerler kesilmez.
+          for (var i = 0; i < metrics.length; i += 2) ...[
+            const SizedBox(height: AppSpace.lg),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: MetricValue(
-                    value: _formatDuration(widget.args.totalTime),
-                    unit: 'dk',
-                    label: 'Toplam süre',
-                  ),
-                ),
-                const Hairline.vertical(),
+                Expanded(child: metrics[i]),
                 const SizedBox(width: AppSpace.lg),
                 Expanded(
-                  child: MetricValue(
-                    value: '${widget.args.setsCompleted}',
-                    unit: '/${widget.args.totalSets}',
-                    label: 'Set',
-                  ),
+                  child: i + 1 < metrics.length
+                      ? metrics[i + 1]
+                      : const SizedBox.shrink(),
                 ),
-                if (widget.args.averageRir != null) ...[
-                  const Hairline.vertical(),
-                  const SizedBox(width: AppSpace.lg),
-                  Expanded(
-                    child: MetricValue(
-                      value: widget.args.averageRir!.toStringAsFixed(1),
-                      label: 'Ort. RIR',
-                    ),
-                  ),
-                ],
               ],
             ),
-          ),
+          ],
+          if (args.setsCompleted > 0) ...[
+            const SizedBox(height: AppSpace.lg),
+            const Hairline(),
+            const SizedBox(height: AppSpace.lg),
+            Row(
+              children: [
+                TintedIconBox(
+                  icon: Icons.local_fire_department_outlined,
+                  color: AppColors.brandAmber,
+                  size: 40,
+                  iconSize: 20,
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: MetricValue(
+                    key: const ValueKey('summary-streak'),
+                    value: '$streak',
+                    unit: 'gün seri',
+                    label: streak > 1
+                        ? 'Serin devam ediyor'
+                        : 'Yeni bir seri başlattın',
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -436,6 +606,34 @@ class _WorkoutSummaryScreenState extends ConsumerState<WorkoutSummaryScreen> {
 }
 
 // ─── Sub-widgets ─────────────────────────────────────────────────────────────
+
+/// Alt çubukta kayıt durumunu bildiren tek satır.
+class _SaveNote extends StatelessWidget {
+  const _SaveNote({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: AppText.caption)),
+        ],
+      ),
+    );
+  }
+}
 
 class _MuscleLoadRow extends StatelessWidget {
   const _MuscleLoadRow({

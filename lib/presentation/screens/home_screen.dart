@@ -9,6 +9,7 @@ import 'package:calisthenics_app/domain/models/custom_program.dart';
 import 'package:calisthenics_app/domain/models/muscle_recovery_state.dart';
 import 'package:calisthenics_app/domain/models/workout_session_summary.dart';
 import 'package:calisthenics_app/domain/services/exercise_mli_resolver.dart';
+import 'package:calisthenics_app/domain/services/program_editor.dart';
 import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/providers/custom_program_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
@@ -17,6 +18,8 @@ import 'package:calisthenics_app/presentation/providers/user_name_provider.dart'
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
 import 'package:calisthenics_app/presentation/routes/app_routes.dart';
 import 'package:calisthenics_app/presentation/theme/app_theme.dart';
+import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
+import 'package:calisthenics_app/presentation/widgets/program_editing.dart';
 import 'package:calisthenics_app/presentation/widgets/recovery_readiness_style.dart';
 import 'package:calisthenics_app/presentation/widgets/scientific_model_sheet.dart';
 import 'package:calisthenics_app/presentation/widgets/ui/ui.dart';
@@ -32,16 +35,15 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// Günün antrenman başlığı. Program planlama verisi henüz olmadığı için
-/// sabit kalır; haftalık durum, seri ve toparlanma gerçek veriden gelir.
+/// Hero kartın metinleri: aktif programın bugünkü ya da sıradaki günü.
 class HomeInsightData {
   const HomeInsightData({
-    required this.hasWorkoutToday,
+    this.tag = 'Bugünün antrenmanı',
     required this.workoutTitle,
     required this.workoutFocus,
   });
 
-  final bool hasWorkoutToday;
+  final String tag;
   final String workoutTitle;
   final String workoutFocus;
 }
@@ -164,14 +166,26 @@ class _DashboardData {
 /// göre sıradaki program günüdür. Haftalık gün sayısı dolmuşsa dinlenme günü.
 class _TodayPlan {
   const _TodayPlan({
-    required this.programName,
+    required this.program,
     required this.day,
     required this.compartmentLoad,
     required this.totalMli,
+    this.nextDay,
+    this.nextDayLoad = const {},
+    this.trainedToday = false,
     this.programDays = 0,
   });
 
-  final String? programName;
+  /// Aktif program (yoksa `null`).
+  final CustomProgram? program;
+
+  /// "Antrenmana Başla"nın açacağı gün; Program sekmesinde "Hazır" etiketli
+  /// günle aynıdır. Bugün antrenman yapılmadıysa [day] ile aynı gündür.
+  final CustomProgramDay? nextDay;
+  final Map<MuscleCompartment, double> nextDayLoad;
+
+  /// Bugün en az bir seans tamamlandı.
+  final bool trainedToday;
 
   /// Aktif programın haftalık gün sayısı (program yoksa 0).
   final int programDays;
@@ -181,71 +195,65 @@ class _TodayPlan {
   final Map<MuscleCompartment, double> compartmentLoad;
   final double totalMli;
 
-  bool get hasProgram => programName != null;
+  bool get hasProgram => program != null;
   bool get isRestDay => day == null;
 
-  /// Programın günü; [day] yoksa sabit varsayılan başlık.
-  HomeInsightData insight(HomeInsightData fallback) {
-    if (!hasProgram) return fallback;
-    final d = day;
-    if (d == null) {
+  /// Hero kartın gösterdiği gün her zaman butonun başlatacağı gündür.
+  HomeInsightData get insight {
+    final p = program;
+    if (p == null) {
       return const HomeInsightData(
-        hasWorkoutToday: false,
+        workoutTitle: 'Programını oluştur',
+        workoutFocus: 'Kısa seviye testiyle sana özel planını hazırla',
+      );
+    }
+    final next = nextDay;
+    if (next == null) {
+      return HomeInsightData(
+        workoutTitle: p.name,
+        workoutFocus: 'Bu programda henüz antrenman günü yok',
+      );
+    }
+    if (day == null && !trainedToday) {
+      return HomeInsightData(
         workoutTitle: 'Dinlenme günü',
-        workoutFocus: 'Aktif toparlanma ve esneme',
+        workoutFocus: 'Hazırsan sıradaki: ${next.name} · ${p.name}',
       );
     }
     final regions = <MuscleRegion>[];
-    for (final (c, _) in top(compartmentLoad.length)) {
+    for (final (c, _) in _topOf(nextDayLoad, nextDayLoad.length)) {
       if (!regions.contains(c.region)) regions.add(c.region);
       if (regions.length == 2) break;
     }
     return HomeInsightData(
-      hasWorkoutToday: true,
-      workoutTitle: d.name,
+      tag: trainedToday ? 'Sıradaki antrenman' : 'Bugünün antrenmanı',
+      workoutTitle: next.name,
       workoutFocus: regions.isEmpty
-          ? '$programName · ${d.exercises.length} hareket'
-          : '${regions.map((r) => r.label).join(' + ')} · $programName',
+          ? '${p.name} · ${next.exercises.length} hareket'
+          : '${regions.map((r) => r.label).join(' + ')} · ${p.name}',
     );
   }
 
   /// En yüksek paya sahip ilk [count] kompartıman ve payları (0–1).
-  List<(MuscleCompartment, double)> top(int count) {
-    final sum = compartmentLoad.values.fold(0.0, (a, b) => a + b);
+  List<(MuscleCompartment, double)> top(int count) =>
+      _topOf(compartmentLoad, count);
+
+  static List<(MuscleCompartment, double)> _topOf(
+    Map<MuscleCompartment, double> load,
+    int count,
+  ) {
+    final sum = load.values.fold(0.0, (a, b) => a + b);
     if (sum <= 0) return const [];
-    final sorted = compartmentLoad.entries.toList()
+    final sorted = load.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return [for (final e in sorted.take(count)) (e.key, e.value / sum)];
   }
 
-  static _TodayPlan from({
-    required List<CustomProgram> programs,
-    required int doneBeforeToday,
-    required ExerciseMliResolver? resolver,
-  }) {
-    CustomProgram? active;
-    for (final p in programs) {
-      if (active == null || p.createdAt.isAfter(active.createdAt)) active = p;
-    }
-    if (active == null || active.days.isEmpty) {
-      return _TodayPlan(
-        programName: active?.name,
-        day: null,
-        compartmentLoad: const {},
-        totalMli: 0,
-      );
-    }
-    if (doneBeforeToday >= active.days.length) {
-      return _TodayPlan(
-        programName: active.name,
-        day: null,
-        compartmentLoad: const {},
-        totalMli: 0,
-        programDays: active.days.length,
-      );
-    }
-
-    final day = active.days[doneBeforeToday];
+  /// Bir program gününün kompartıman yükü ve toplam tahmini MLI'ı.
+  static (Map<MuscleCompartment, double>, double) _loadOf(
+    CustomProgramDay day,
+    ExerciseMliResolver? resolver,
+  ) {
     final load = <MuscleCompartment, double>{};
     var total = 0.0;
     if (resolver != null) {
@@ -258,11 +266,42 @@ class _TodayPlan {
         });
       }
     }
+    return (load, total);
+  }
+
+  static _TodayPlan from({
+    required List<CustomProgram> programs,
+    required int doneBeforeToday,
+    required int doneThisWeek,
+    required ExerciseMliResolver? resolver,
+  }) {
+    CustomProgram? active;
+    for (final p in programs) {
+      if (active == null || p.createdAt.isAfter(active.createdAt)) active = p;
+    }
+    if (active == null || active.days.isEmpty) {
+      return _TodayPlan(
+        program: active,
+        day: null,
+        compartmentLoad: const {},
+        totalMli: 0,
+      );
+    }
+    final day = doneBeforeToday < active.days.length
+        ? active.days[doneBeforeToday]
+        : null;
+    final next = nextProgramDay(active, doneThisWeek)!;
+    final (load, total) = day == null
+        ? (const <MuscleCompartment, double>{}, 0.0)
+        : _loadOf(day, resolver);
     return _TodayPlan(
-      programName: active.name,
+      program: active,
       day: day,
       compartmentLoad: load,
       totalMli: total,
+      nextDay: next,
+      nextDayLoad: identical(next, day) ? load : _loadOf(next, resolver).$1,
+      trainedToday: doneThisWeek > doneBeforeToday,
       programDays: active.days.length,
     );
   }
@@ -326,17 +365,56 @@ class HomeTodayScreen extends ConsumerStatefulWidget {
 
   final bool showBottomNav;
 
-  static const HomeInsightData _todayWorkout = HomeInsightData(
-    hasWorkoutToday: true,
-    workoutTitle: 'Push Day',
-    workoutFocus: 'Göğüs + Triceps · Güç & Hipertrofi',
-  );
-
   @override
   ConsumerState<HomeTodayScreen> createState() => _HomeTodayScreenState();
 }
 
 class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
+  /// Hero kartın metni ve tek dokunuşluk aksiyonu.
+  (HomeInsightData, String, VoidCallback?) _hero(
+    AsyncValue<List<CustomProgram>> programs,
+    _TodayPlan plan,
+  ) {
+    const start = 'Antrenmana Başla';
+    void openProgramTab() => Navigator.of(context).pushNamed(AppRoutes.stats);
+
+    if (!programs.hasValue) {
+      // Liste okunmadan "program yok" denmez.
+      return programs.hasError
+          ? (
+              const HomeInsightData(
+                workoutTitle: 'Program açılamadı',
+                workoutFocus: 'Ayrıntı için Program sekmesine bak',
+              ),
+              'Programı Aç',
+              openProgramTab,
+            )
+          : (
+              const HomeInsightData(
+                workoutTitle: 'Programın yükleniyor',
+                workoutFocus: 'Birazdan hazır',
+              ),
+              start,
+              null,
+            );
+    }
+    final program = plan.program;
+    final day = plan.nextDay;
+    if (program == null) {
+      return (
+        plan.insight,
+        'Programını Oluştur',
+        () => showLevelTestSheet(context),
+      );
+    }
+    if (day == null) return (plan.insight, 'Programı Aç', openProgramTab);
+    return (
+      plan.insight,
+      day.exercises.isEmpty ? 'Hareket Ekle' : start,
+      () => startProgramDay(context, program, day),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sessions =
@@ -345,16 +423,16 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
     final recovery =
         ref.watch(muscleRecoveryProvider).valueOrNull ??
         const MuscleRecoveryState();
-    final programs =
-        ref.watch(customProgramProvider).valueOrNull ??
-        const <CustomProgram>[];
+    final programs = ref.watch(customProgramProvider);
     final resolver = ref.watch(exerciseMliResolverProvider).valueOrNull;
     final data = _DashboardData.from(sessions);
     final plan = _TodayPlan.from(
-      programs: programs,
+      programs: programs.valueOrNull ?? const <CustomProgram>[],
       doneBeforeToday: data.doneBeforeToday,
+      doneThisWeek: data.activeDays,
       resolver: resolver,
     );
+    final (heroInsight, heroLabel, heroAction) = _hero(programs, plan);
     final now = DateTime.now();
     final statuses = [
       for (final r in MuscleRegion.values) _RegionStatus.of(r, recovery, now),
@@ -375,8 +453,10 @@ class _HomeTodayScreenState extends ConsumerState<HomeTodayScreen> {
             _DashboardHeader(today: data.today, name: ref.watch(currentUserFirstNameProvider)),
             const SizedBox(height: AppSpace.xxl),
             _TodayCard(
-              workout: plan.insight(HomeTodayScreen._todayWorkout),
+              workout: heroInsight,
               statuses: statuses,
+              actionLabel: heroLabel,
+              onAction: heroAction,
             ),
             const SizedBox(height: AppSpace.md),
             _SummaryStrip(
@@ -513,10 +593,17 @@ class _DashboardHeader extends ConsumerWidget {
 /// beyaz Barlow başlık, sağda canlı segmentli toparlanma halkası ve tam
 /// genişlikte enerji gradyanlı "Antrenmana Başla" butonu.
 class _TodayCard extends StatelessWidget {
-  const _TodayCard({required this.workout, required this.statuses});
+  const _TodayCard({
+    required this.workout,
+    required this.statuses,
+    required this.actionLabel,
+    required this.onAction,
+  });
 
   final HomeInsightData workout;
   final List<_RegionStatus> statuses;
+  final String actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -615,14 +702,12 @@ class _TodayCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _HeroTag(
-                              label: trUpper('Bugünün antrenmanı'),
+                              label: trUpper(workout.tag),
                               color: AppColors.energyEnd,
                             ),
                             const SizedBox(height: AppSpace.md),
                             Text(
-                              workout.hasWorkoutToday
-                                  ? workout.workoutTitle
-                                  : 'Dinlenme günü',
+                              workout.workoutTitle,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: AppText.heroTitle.copyWith(
@@ -631,9 +716,7 @@ class _TodayCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              workout.hasWorkoutToday
-                                  ? workout.workoutFocus
-                                  : 'Aktif toparlanma ve esneme',
+                              workout.workoutFocus,
                               style: AppText.body.copyWith(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
@@ -706,9 +789,8 @@ class _TodayCard extends StatelessWidget {
                   const SizedBox(height: AppSpace.xl),
                   EnergyButton(
                     key: const ValueKey('home-start-workout'),
-                    label: 'Antrenmana Başla',
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed(AppRoutes.stats),
+                    label: actionLabel,
+                    onPressed: onAction,
                   ),
                 ],
               ),

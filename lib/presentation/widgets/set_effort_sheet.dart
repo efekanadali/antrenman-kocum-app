@@ -247,11 +247,13 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
     return parsed;
   }
 
-  /// Tamamlanan tekrar / süre alanının hata metni.
+  /// Tamamlanan tekrar / süre alanının hata metni; boş alan hata göstermez
+  /// (Kaydet yine de pasiftir).
   String? get _valueError {
     if (!widget.valueEditable) return null;
-    final parsed = int.tryParse(_valueController.text.trim());
-    return _valueRange.validate(parsed?.toDouble());
+    final text = _valueController.text.trim();
+    if (text.isEmpty) return null;
+    return _valueRange.validate(int.tryParse(text)?.toDouble());
   }
 
   double? get _bodyWeight {
@@ -301,15 +303,10 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
 
   /// Tüm girişler fizyolojik aralıktaysa sonucu üretir; değilse `null`
   /// (Kaydet pasif kalır).
-  ///
-  /// [emptyLoadAsZero] yalnızca MLI önizlemesi içindir: saf dış ağırlıkta boş
-  /// alan 0 kg sayılır ve önizleme 0 MLI uyarısını gösterir.
-  SetEffortResult? _buildResult({bool emptyLoadAsZero = false}) {
+  SetEffortResult? _buildResult() {
     final value = _value;
     final bodyWeight = _bodyWeight;
-    final load =
-        _load ??
-        (emptyLoadAsZero && _loadController.text.trim().isEmpty ? 0.0 : null);
+    final load = _load;
     final extra = _extra;
     if (value == null || bodyWeight == null || extra == null) return null;
     if (_mode != SetLoadMode.bodyweight && load == null) return null;
@@ -321,6 +318,13 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
       loadKg: _mode == SetLoadMode.bodyweight ? null : load,
     );
   }
+
+  /// Girilmiş ama geçersiz bir değer var mı? (Boş alan hata değildir.)
+  bool get _hasInputError =>
+      _valueError != null ||
+      _loadError != null ||
+      _extraError != null ||
+      _bodyWeightError != null;
 
   double? _previewMli(SetEffortResult? result) {
     if (result == null) return null;
@@ -453,8 +457,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
   Widget build(BuildContext context) {
     final isTimed = widget.isTimed;
     final result = _buildResult();
-    final mliValue = _previewMli(_buildResult(emptyLoadAsZero: true));
-    final isZeroLoad = mliValue != null && mliValue <= 0;
+    final mliValue = _previewMli(result);
 
     return Padding(
       padding:
@@ -532,7 +535,7 @@ class _SetEffortSheetState extends State<SetEffortSheet> {
             const SizedBox(height: AppSpace.lg),
             const Hairline(),
             const SizedBox(height: AppSpace.md),
-            _MliPreview(mli: mliValue, warn: isZeroLoad),
+            _MliPreview(mli: mliValue, hasError: _hasInputError),
             const SizedBox(height: AppSpace.md),
             Row(
               children: [
@@ -588,24 +591,43 @@ class _InfoNote extends StatelessWidget {
 }
 
 class _MliPreview extends StatelessWidget {
-  const _MliPreview({required this.mli, required this.warn});
+  const _MliPreview({required this.mli, required this.hasError});
 
+  /// Hesaplanan set yükü; eksik ya da geçersiz girişte `null`.
   final double? mli;
-  final bool warn;
+
+  /// Geçersiz bir değer girildi: yalnızca bu durumda uyarı rengi kullanılır.
+  final bool hasError;
 
   @override
   Widget build(BuildContext context) {
-    final valueText = mli == null ? '—' : mli!.toStringAsFixed(1);
+    // Henüz değer girilmediyse nötr başlangıç; hata değil.
+    final isPending = mli == null && !hasError;
+    final valueText = hasError || mli == null
+        ? (isPending ? '0.0' : '—')
+        : mli!.toStringAsFixed(1);
+    final valueColor = hasError
+        ? AppColors.danger
+        : isPending
+        ? AppColors.textMuted
+        : AppColors.textHigh;
     return Row(
       key: const ValueKey('set_effort_mli_preview'),
       children: [
-        Expanded(child: Text('Tahmini Set Yükü', style: AppText.bodyMuted)),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Tahmini Set Yükü', style: AppText.bodyMuted),
+              if (isPending)
+                Text('Değer girildikçe MLI hesaplanır', style: AppText.caption),
+            ],
+          ),
+        ),
         Text(
           valueText,
           key: const ValueKey('set_effort_mli_value'),
-          style: AppText.metricM.copyWith(
-            color: warn ? AppColors.danger : AppColors.textHigh,
-          ),
+          style: AppText.metricM.copyWith(color: valueColor),
         ),
         const SizedBox(width: AppSpace.xs),
         Text('MLI', style: AppText.unit),

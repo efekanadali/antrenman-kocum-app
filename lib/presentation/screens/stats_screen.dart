@@ -17,8 +17,6 @@ import 'package:calisthenics_app/domain/services/program_preview.dart';
 import 'package:calisthenics_app/presentation/providers/exercise_list_provider.dart';
 import 'package:calisthenics_app/presentation/providers/muscle_recovery_provider.dart';
 import 'package:calisthenics_app/presentation/providers/workout_history_provider.dart';
-import 'package:calisthenics_app/presentation/screens/custom_program_day_session_screen.dart';
-import 'package:calisthenics_app/presentation/screens/program_day_editor_screen.dart';
 import 'package:calisthenics_app/domain/services/program_editor.dart';
 import 'package:calisthenics_app/presentation/widgets/athlete_silhouette.dart';
 import 'package:calisthenics_app/presentation/widgets/level_test_sheet.dart';
@@ -224,9 +222,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                           active.days[i].exercises,
                           resolver,
                         ),
-                  isNext:
-                      active.days.isNotEmpty &&
-                      i == doneThisWeek % active.days.length,
+                  isNext: identical(
+                    active.days[i],
+                    nextProgramDay(active, doneThisWeek),
+                  ),
                 ),
               ],
               const SizedBox(height: AppSpace.md),
@@ -566,31 +565,10 @@ class _SessionCard extends ConsumerWidget {
     return (seconds / 60).round();
   }
 
-  void _start(BuildContext context) {
-    if (day.exercises.isEmpty) {
-      _edit(context);
-      return;
-    }
-    Navigator.pushNamed(
-      context,
-      AppRoutes.customProgramDaySession,
-      arguments: CustomProgramDaySessionArgs(
-        programName: program.name,
-        day: day,
-      ),
-    );
-  }
+  void _start(BuildContext context) => startProgramDay(context, program, day);
 
-  void _edit(BuildContext context) {
-    Navigator.pushNamed(
-      context,
-      AppRoutes.programDayEditor,
-      arguments: ProgramDayEditorArgs(
-        programId: program.id,
-        dayIndex: day.dayIndex,
-      ),
-    );
-  }
+  void _edit(BuildContext context) =>
+      openProgramDayEditor(context, program, day);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

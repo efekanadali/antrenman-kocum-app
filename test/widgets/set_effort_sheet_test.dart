@@ -9,6 +9,7 @@ import 'package:calisthenics_app/domain/models/exercise_database.dart';
 import 'package:calisthenics_app/domain/models/mli_models.dart' as mli;
 import 'package:calisthenics_app/domain/services/mli_calculator.dart';
 import 'package:calisthenics_app/presentation/screens/workout_session_screen.dart';
+import 'package:calisthenics_app/presentation/theme/app_theme.dart';
 import 'package:calisthenics_app/presentation/widgets/set_effort_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +74,13 @@ bool _saveEnabled(WidgetTester tester) => tester
 String _mliShown(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('set_effort_mli_value')))
     .data!;
+
+Color? _mliColor(WidgetTester tester) => tester
+    .widget<Text>(find.byKey(const ValueKey('set_effort_mli_value')))
+    .style!
+    .color;
+
+const String _pendingHint = 'Değer girildikçe MLI hesaplanır';
 
 void main() {
   group('setLoadModeFor', () {
@@ -149,6 +157,62 @@ void main() {
     expect(_result!.bodyWeightKg, 70.0);
     expect(_result!.extraWeightKg, 0.0);
     expect(_result!.rir, 0);
+  });
+
+  testWidgets('Ağırlık boşken önizleme nötrdür; uyarı rengi yalnızca geçersiz '
+      'girişte', (tester) async {
+    await _openSheet(tester, 'lat_pulldown');
+    final field = find.byKey(const ValueKey('set_effort_load_field'));
+
+    expect(_mliShown(tester), '0.0');
+    expect(_mliColor(tester), AppColors.textMuted);
+    expect(find.text(_pendingHint), findsOneWidget);
+
+    await tester.enterText(field, '900');
+    await tester.pump();
+    expect(_mliColor(tester), AppColors.danger);
+    expect(find.text(_pendingHint), findsNothing);
+
+    await tester.enterText(field, '40');
+    await tester.pump();
+    expect(_mliColor(tester), AppColors.textHigh);
+    expect(find.text(_pendingHint), findsNothing);
+
+    // Alan yeniden boşaltılınca hata değil, nötr başlangıç.
+    await tester.enterText(field, '');
+    await tester.pump();
+    expect(_mliColor(tester), AppColors.textMuted);
+    expect(find.text(_pendingHint), findsOneWidget);
+    expect(_saveEnabled(tester), isFalse);
+  });
+
+  testWidgets('Tekrar alanı boşken hata göstermez, Kaydet pasiftir', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SetEffortSheet(
+            exercise: exerciseCatalog['standard_pull_up']!,
+            isTimed: false,
+            targetValue: 10,
+            valueEditable: true,
+            profileBodyWeightKg: 70,
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('set_effort_value_field')),
+      '',
+    );
+    await tester.pump();
+    expect(find.textContaining('Lütfen'), findsNothing);
+    expect(_mliColor(tester), AppColors.textMuted);
+    expect(_saveEnabled(tester), isFalse);
   });
 
   testWidgets('Çift dambıl / kablo hareketinde toplam ağırlık ipucu', (

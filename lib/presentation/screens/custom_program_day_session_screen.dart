@@ -67,6 +67,9 @@ class _CustomProgramDaySessionScreenState
   Timer? _workTimer;
   Duration _workElapsed = Duration.zero;
   bool _workPaused = false;
+
+  /// Özet ekranına bir kez geçilir (çift dokunuş seansı iki kez kaydetmesin).
+  bool _finished = false;
   int _restDurationSeconds = 60;
   int _restRemainingSeconds = 0;
   Timer? _restTimer;
@@ -357,7 +360,67 @@ class _CustomProgramDaySessionScreenState
     }
   }
 
+  /// "Bitir": tamamlanan setleri özet ekranına taşır (orada otomatik
+  /// kaydedilir). Hiç set yoksa kaydedilecek bir şey yoktur, ekran kapanır.
+  void _finishEarly(CustomProgramDay day) {
+    if (_completedSetCount() == 0) {
+      Navigator.pop(context);
+      return;
+    }
+    _finishSession(day);
+  }
+
+  /// Set girilmişken çıkışta onay ister; onaylanırsa ekranı kapatır.
+  Future<void> _confirmExit() async {
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('session-exit-dialog'),
+        backgroundColor: AppColors.surface,
+        title: Text(
+          'Antrenmandan çıkmak istiyor musun?',
+          style: AppText.cardTitle,
+        ),
+        content: Text(
+          'Kaydedilmemiş setlerin silinecek.',
+          style: AppText.bodyMuted,
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('session-exit-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Çık'),
+          ),
+          FilledButton(
+            key: const ValueKey('session-exit-stay'),
+            onPressed: () => Navigator.of(context).pop(false),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: AppColors.onAccent,
+            ),
+            child: const Text('Devam Et'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) Navigator.pop(context);
+  }
+
+  /// Tamamlanan setlerin toplamı: tekrarlı hareketlerde tekrar, süreli
+  /// hareketlerde saniye.
+  int _completedTotal(CustomProgramDay day, {required bool timed}) {
+    var total = 0;
+    for (final (i, exercise) in day.exercises.indexed) {
+      if (exercise.isTimed != timed) continue;
+      total += _actualValues[i].fold(0, (sum, value) => sum + (value ?? 0));
+    }
+    return total;
+  }
+
   void _finishSession(CustomProgramDay day) {
+    if (_finished) return;
+    _finished = true;
     _workTimer?.cancel();
     _restTimer?.cancel();
 
@@ -396,6 +459,9 @@ class _CustomProgramDaySessionScreenState
         muscleRir: _workoutRirByMuscle,
         compartmentLoad: _workoutCompartmentLoad,
         compartmentRir: _workoutCompartmentRir,
+        totalReps: _completedTotal(day, timed: false),
+        totalHoldSeconds: _completedTotal(day, timed: true),
+        autoSave: true,
       ),
     );
   }
@@ -559,7 +625,7 @@ class _CustomProgramDaySessionScreenState
     final activeWeights =
         activeDetail?.compartmentWeights ?? const <MuscleCompartment, double>{};
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
@@ -576,7 +642,7 @@ class _CustomProgramDaySessionScreenState
                   _SessionTopIconButton(
                     icon: Icons.close_rounded,
                     tooltip: 'Kapat',
-                    onTap: () => Navigator.pop(context),
+                    onTap: () => Navigator.maybePop(context),
                   ),
                   const Spacer(),
                   StatusDot(
@@ -781,11 +847,12 @@ class _CustomProgramDaySessionScreenState
                   const SizedBox(width: AppSpace.sm),
                   Expanded(
                     child: GhostButton(
+                      key: const ValueKey('session-finish'),
                       label: 'Bitir',
                       icon: Icons.stop_rounded,
                       expand: true,
                       foregroundColor: AppColors.textMid,
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => _finishEarly(day),
                     ),
                   ),
                 ],
@@ -794,6 +861,15 @@ class _CustomProgramDaySessionScreenState
           ),
         ),
       ),
+    );
+
+    // Hem "Kapat" hem sistem geri tuşu: girilmiş set varsa önce sorulur.
+    return PopScope(
+      canPop: _completedSetCount() == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit();
+      },
+      child: scaffold,
     );
   }
 }
